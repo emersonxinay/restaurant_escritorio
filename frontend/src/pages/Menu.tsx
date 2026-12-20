@@ -1,10 +1,13 @@
 import { useEffect, useState, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { Send, Trash2 } from 'lucide-react';
 import MainLayout from '../layouts/MainLayout';
 import ProductCard from '../components/ProductCard';
 import { useCartStore } from '../stores/cartStore';
 import { useAppDataStore, Product } from '../stores/appDataStore';
 import { Icon, Icons } from '../utils/icons';
 import { useAuth } from '../hooks/useAuth';
+import api from '../lib/api';
 
 export default function Menu() {
   const menuStructure = useAppDataStore((state) => state.menuStructure);
@@ -15,8 +18,39 @@ export default function Menu() {
   const [loading, setLoading] = useState(!hasFetchedMenu);
   const [expandedMainCategories, setExpandedMainCategories] = useState<Set<number>>(new Set());
   const [expandedSubcategories, setExpandedSubcategories] = useState<Set<number>>(new Set());
-  const { addItem, activeTableId } = useCartStore();
-  const { user } = useAuth();
+  const { addItem, activeTableId, items: cartItems, clearCart, getTotal } = useCartStore();
+  const { user, isAuthenticated } = useAuth();
+  const navigate = useNavigate();
+  const isStaff = isAuthenticated && Boolean(user?.role) && user?.role !== 'customer';
+  const [quickNote, setQuickNote] = useState('');
+  const [sendingOrder, setSendingOrder] = useState(false);
+
+  const quickModifiers = ['Sin cebolla', 'Poco picante', 'Salsa aparte', 'Para llevar'];
+
+  const handleQuickSendPOS = async () => {
+    if (cartItems.length === 0 || sendingOrder) return;
+    setSendingOrder(true);
+    try {
+      await api.post('/orders', {
+        customer_name: activeTableId ? `Mesa ${activeTableId}` : (user?.name || user?.username || 'Cliente POS'),
+        customer_phone: '000000000',
+        delivery_type: activeTableId ? 'dine_in' : 'pickup',
+        table_id: activeTableId || undefined,
+        notes: quickNote.trim() || undefined,
+        items: cartItems.map((it) => ({
+          product_id: it.id,
+          quantity: it.quantity,
+        })),
+      });
+      clearCart();
+      setQuickNote('');
+      navigate(user?.role === 'cashier' ? '/cashier' : '/waiter');
+    } catch (err: any) {
+      alert(err?.response?.data?.message || 'Error al enviar el pedido a Cocina/Barra');
+    } finally {
+      setSendingOrder(false);
+    }
+  };
 
   // Track which main categories should be expanded by default
   const [initialExpand, setInitialExpand] = useState(false);
@@ -270,8 +304,8 @@ export default function Menu() {
         </>
       )}
 
-      {/* Bottom CTA */}
-      {!loading && totalVisibleProducts > 0 && (
+      {/* Bottom CTA - Solo para clientes públicos */}
+      {!isStaff && !loading && totalVisibleProducts > 0 && (
         <div className="bg-gradient-hazuki rounded-2xl p-8 md:p-12 text-white text-center mt-12">
           <h2 className="text-3xl md:text-4xl font-black mb-4">
             ¿Listo para pedir?
@@ -295,6 +329,64 @@ export default function Menu() {
               Garantía Satisfecho o te devolvemos tu dinero
             </span>
           </p>
+        </div>
+      )}
+
+      {/* Barra fija ultrarrápida POS (1 clic para enviar a Cocina/Barra) */}
+      {isStaff && cartItems.length > 0 && (
+        <div className="fixed bottom-0 left-0 right-0 z-50 bg-white border-t-2 border-orange-500 shadow-2xl px-4 py-3">
+          <div className="max-w-5xl mx-auto flex flex-col gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {quickModifiers.map((mod) => (
+                <button
+                  key={mod}
+                  type="button"
+                  onClick={() => setQuickNote((prev) => (prev ? `${prev}, ${mod}` : mod))}
+                  className="text-xs font-semibold px-2.5 py-1 rounded-full bg-gray-100 hover:bg-orange-100 text-gray-700 hover:text-orange-700 transition"
+                >
+                  + {mod}
+                </button>
+              ))}
+              <input
+                type="text"
+                value={quickNote}
+                onChange={(e) => setQuickNote(e.target.value)}
+                placeholder="Nota rápida para cocina/barra..."
+                className="flex-1 min-w-[160px] text-xs px-3 py-1.5 border border-gray-300 rounded-lg focus:outline-none focus:border-orange-500"
+              />
+            </div>
+
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => clearCart()}
+                  className="p-2 rounded-lg bg-red-50 text-red-600 hover:bg-red-100 transition"
+                  title="Vaciar pedido"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </button>
+                <div>
+                  <div className="text-xs font-bold uppercase text-orange-600">
+                    {activeTableId ? `Mesa ${activeTableId}` : 'Pedido Rápido POS'} · {cartItems.reduce((s, i) => s + i.quantity, 0)} ítems
+                  </div>
+                  <div className="text-xl font-black text-gray-900">
+                    ${getTotal().toLocaleString('es-CL')}
+                  </div>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                disabled={sendingOrder}
+                onClick={handleQuickSendPOS}
+                className="flex items-center gap-2 min-h-[48px] px-6 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-sm sm:text-base shadow-lg transition disabled:opacity-60"
+              >
+                <Send className="h-4 w-4" />
+                <span>{sendingOrder ? 'Enviando...' : 'Enviar a Cocina / Barra'}</span>
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </MainLayout>

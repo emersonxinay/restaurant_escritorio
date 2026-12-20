@@ -59,10 +59,7 @@ export default function CashierPOS() {
       
       setCategories(categoriesData);
       setProducts(productsData);
-      
-      if (categoriesData.length > 0) {
-        setSelectedCategory(categoriesData[0].id);
-      }
+      setSelectedCategory(null); // Mostrar "Todos" por defecto para que el catálogo nunca aparezca vacío
     } catch (err) {
       console.error('Error fetching data:', err);
       alert('Error al cargar productos');
@@ -77,7 +74,11 @@ export default function CashierPOS() {
       const q = searchQuery.toLowerCase();
       result = result.filter(p => p.name.toLowerCase().includes(q) || p.description?.toLowerCase().includes(q));
     } else if (selectedCategory) {
-      result = result.filter(p => p.category_id === selectedCategory);
+      const childIds = categories
+        .filter((c) => c.parent_id === selectedCategory)
+        .map((c) => c.id);
+      const validIds = new Set([selectedCategory, ...childIds]);
+      result = result.filter(p => validIds.has(p.category_id));
     }
     return result;
   }, [products, selectedCategory, searchQuery]);
@@ -331,6 +332,16 @@ export default function CashierPOS() {
 
         {/* Categories */}
         <div className="flex overflow-x-auto gap-2 p-4 border-b bg-gray-50 hide-scrollbar">
+          <button
+            onClick={() => setSelectedCategory(null)}
+            className={`px-4 py-2 rounded-full whitespace-nowrap font-semibold transition-colors ${
+              selectedCategory === null
+                ? 'bg-orange-500 text-white shadow-md'
+                : 'bg-white text-gray-700 hover:bg-orange-50 border border-gray-200'
+            }`}
+          >
+            Todos ({products.length})
+          </button>
           {categories.map(cat => (
             <button
               key={cat.id}

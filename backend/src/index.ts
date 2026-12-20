@@ -33,6 +33,8 @@ import waiterRoutes from './routes/waiter';
 import cashierRoutes from './routes/cashier';
 import printerRoutes from './routes/printers';
 import syncRoutes from './routes/sync';
+import inventoryRoutes from './routes/inventory';
+import billingRoutes from './routes/billing';
 import { cloudSyncService } from './services/syncService';
 
 // Load environment variables
@@ -89,6 +91,8 @@ app.use('/api/waiter', waiterRoutes);
 app.use('/api/cashier', cashierRoutes);
 app.use('/api/printers', printerRoutes);
 app.use('/api/sync', syncRoutes);
+app.use('/api/inventory', inventoryRoutes);
+app.use('/api/billing', billingRoutes);
 
 // Health check
 app.get('/health', (req, res) => {

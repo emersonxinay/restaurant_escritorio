@@ -1,4 +1,5 @@
-import { useEffect, useState, useMemo } from 'react';
+import { useEffect, useState, useMemo, useRef } from 'react';
+import { ChevronDown, Search, X, Check } from 'lucide-react';
 import { Product, productsAPI, Category, categoriesAPI, Station, stationsAPI } from '../services/adminService';
 import AdminProductForm from './AdminProductForm';
 import ProductImageThumbnail from './ProductImageThumbnail';
@@ -14,7 +15,31 @@ export default function AdminProductList() {
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [showForm, setShowForm] = useState(false);
   const [filterCategory, setFilterCategory] = useState<string>('');
+  const [categoryDropdownOpen, setCategoryDropdownOpen] = useState(false);
+  const [categorySearch, setCategorySearch] = useState('');
+  const categoryDropdownRef = useRef<HTMLDivElement | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
+
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (categoryDropdownRef.current && !categoryDropdownRef.current.contains(e.target as Node)) {
+        setCategoryDropdownOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  const filteredCategories = useMemo(() => {
+    const q = categorySearch.trim().toLowerCase();
+    if (!q) return categories;
+    return categories.filter((c) => c.name.toLowerCase().includes(q));
+  }, [categories, categorySearch]);
+
+  const selectedCategoryObj = useMemo(
+    () => categories.find((c) => String(c.id) === String(filterCategory)),
+    [categories, filterCategory]
+  );
 
   useEffect(() => {
     fetchData();
@@ -150,20 +175,103 @@ export default function AdminProductList() {
 
         {!showForm && (
           <div className="mb-6 flex flex-col md:flex-row gap-4">
-            <div className="flex-1">
-              <label className="block text-gray-700 font-bold mb-2">Filtrar por categoría</label>
-              <select
-                value={filterCategory}
-                onChange={(e) => setFilterCategory(e.target.value)}
-                className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:border-orange-600"
-              >
-                <option value="">Todas las categorías</option>
-                {categories.map((cat) => (
-                  <option key={cat.id} value={cat.id}>
-                    {cat.name}
-                  </option>
-                ))}
-              </select>
+            <div className="flex-1" ref={categoryDropdownRef}>
+              <label className="block text-sm font-bold text-gray-700 mb-1.5">Filtrar por categoría</label>
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setCategoryDropdownOpen((prev) => !prev)}
+                  className="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 bg-white border border-gray-300 rounded-xl text-sm text-left hover:border-orange-400 focus:outline-none focus:ring-2 focus:ring-orange-500/30 focus:border-orange-500 transition"
+                >
+                  <span className={selectedCategoryObj ? 'font-semibold text-gray-900 truncate' : 'text-gray-500'}>
+                    {selectedCategoryObj ? selectedCategoryObj.name : `Todas las categorías (${products.length})`}
+                  </span>
+                  <div className="flex items-center gap-1 flex-shrink-0">
+                    {filterCategory && (
+                      <span
+                        role="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setFilterCategory('');
+                          setCategorySearch('');
+                        }}
+                        className="p-0.5 rounded-full hover:bg-gray-100 text-gray-400 hover:text-gray-700"
+                        title="Limpiar filtro"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </span>
+                    )}
+                    <ChevronDown className={`h-4 w-4 text-gray-400 transition-transform ${categoryDropdownOpen ? 'rotate-180' : ''}`} />
+                  </div>
+                </button>
+
+                {categoryDropdownOpen && (
+                  <div className="absolute z-50 mt-1.5 w-full bg-white rounded-xl border border-gray-200 shadow-xl overflow-hidden">
+                    <div className="p-2 border-b border-gray-100 bg-gray-50">
+                      <div className="relative">
+                        <Search className="h-4 w-4 text-gray-400 absolute left-2.5 top-2.5" />
+                        <input
+                          type="text"
+                          autoFocus
+                          value={categorySearch}
+                          onChange={(e) => setCategorySearch(e.target.value)}
+                          placeholder="Buscar categoría..."
+                          className="w-full pl-8 pr-3 py-1.5 text-sm bg-white border border-gray-200 rounded-lg focus:outline-none focus:border-orange-500"
+                        />
+                      </div>
+                    </div>
+                    <div className="max-h-60 overflow-y-auto py-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setFilterCategory('');
+                          setCategoryDropdownOpen(false);
+                          setCategorySearch('');
+                        }}
+                        className={`w-full flex items-center justify-between px-3 py-2 text-sm text-left hover:bg-orange-50 transition ${
+                          !filterCategory ? 'bg-orange-50 text-orange-700 font-bold' : 'text-gray-700'
+                        }`}
+                      >
+                        <span>Todas las categorías</span>
+                        <span className="text-xs px-2 py-0.5 rounded-full bg-gray-100 text-gray-600">{products.length}</span>
+                      </button>
+
+                      {filteredCategories.map((cat) => {
+                        const count = products.filter((p) => String(p.category_id) === String(cat.id)).length;
+                        const selected = String(filterCategory) === String(cat.id);
+                        return (
+                          <button
+                            key={cat.id}
+                            type="button"
+                            onClick={() => {
+                              setFilterCategory(String(cat.id));
+                              setCategoryDropdownOpen(false);
+                              setCategorySearch('');
+                            }}
+                            className={`w-full flex items-center justify-between px-3 py-2 text-sm text-left hover:bg-orange-50 transition ${
+                              selected ? 'bg-orange-50 text-orange-700 font-bold' : 'text-gray-700'
+                            }`}
+                          >
+                            <span className="flex items-center gap-2 truncate">
+                              {selected && <Check className="h-3.5 w-3.5 text-orange-600 flex-shrink-0" />}
+                              <span className="truncate">{cat.name}</span>
+                            </span>
+                            <span className="text-xs px-2 py-0.5 rounded-full bg-gray-100 text-gray-600 flex-shrink-0">
+                              {count}
+                            </span>
+                          </button>
+                        );
+                      })}
+
+                      {filteredCategories.length === 0 && (
+                        <div className="px-3 py-4 text-center text-xs text-gray-400">
+                          No se encontró ninguna categoría
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
             <div className="flex-1">
               <label className="block text-gray-700 font-bold mb-2">Buscar producto</label>

@@ -20,68 +20,84 @@ export default function Navbar() {
     }
   };
 
+  const isStaff = isAuthenticated && Boolean(user?.role) && user?.role !== 'customer';
+  const homeRoute =
+    user?.role === 'admin'
+      ? '/admin'
+      : user?.role === 'cashier'
+        ? '/cashier'
+        : user?.role === 'waiter'
+          ? '/waiter'
+          : user?.role === 'kitchen' || user?.role === 'bar'
+            ? '/kds'
+            : '/';
+
   const handleLogout = () => {
     logout();
-    navigate('/');
+    navigate('/login');
     setMobileMenuOpen(false);
   };
 
   return (
     <nav className="sticky top-0 z-50 bg-gradient-to-r from-orange-600 via-orange-500 to-red-600 shadow-lg">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex justify-between items-center h-20">
+        <div className="flex justify-between items-center h-16">
           {/* Logo - Izquierda */}
           <Link
-            to="/"
+            to={homeRoute}
             className="flex items-center gap-2 group"
             onClick={() => setMobileMenuOpen(false)}
           >
-            <div className="w-12 h-12 bg-white rounded-full flex items-center justify-center font-black text-orange-600 text-lg transform group-hover:scale-110 transition-transform border-2 border-orange-700">
+            <div className="w-10 h-10 bg-white rounded-full flex items-center justify-center font-black text-orange-600 text-lg transform group-hover:scale-110 transition-transform border-2 border-orange-700">
               H
             </div>
             <div className="hidden xl:block">
-              <span className="font-black text-2xl text-white">HAZUKI</span>
-              <p className="text-xs text-orange-100">Sushi - Comida Peruana</p>
+              <span className="font-black text-xl text-white">HAZUKI POS</span>
+              {!isStaff && <p className="text-xs text-orange-100">Sushi - Comida Peruana</p>}
             </div>
           </Link>
 
           {/* Desktop Menu - Centro */}
-          <div className="hidden xl:flex gap-2 xl:gap-4 items-center mx-auto">
-            <Link
-              to="/"
-              className="font-bold text-white hover:bg-orange-700/30 px-4 py-2 rounded-lg transition-all duration-200"
-            >
-              <Icon icon={Icons.home} size="sm" className="mr-1 inline" />
-              Home
-            </Link>
-            <Link
-              to="/nosotros"
-              className="font-bold text-white hover:bg-orange-700/30 px-4 py-2 rounded-lg transition-all duration-200"
-            >
-              <Icon icon={Icons.utensils} size="sm" className="mr-1 inline" />
-              Nosotros
-            </Link>
-            <Link
-              to="/carta"
-              className="font-bold text-white hover:bg-orange-700/30 px-4 py-2 rounded-lg transition-all duration-200"
-            >
-              <Icon icon={Icons.plate} size="sm" className="mr-1 inline" />
-              Carta
-            </Link>
-            <Link
-              to="/promociones"
-              className="font-bold text-white hover:bg-orange-700/30 px-4 py-2 rounded-lg transition-all duration-200"
-            >
-              <Icon icon={Icons.star} size="sm" className="mr-1 inline" />
-              Promociones
-            </Link>
-            <Link
-              to="/reservas"
-              className="font-bold text-white hover:bg-orange-700/30 px-4 py-2 rounded-lg transition-all duration-200"
-            >
-              <Icon icon={Icons.calendar} size="sm" className="mr-1 inline" />
-              Reservas
-            </Link>
+          <div className="hidden xl:flex gap-2 xl:gap-3 items-center mx-auto">
+            {!isStaff && (
+              <>
+                <Link
+                  to="/"
+                  className="font-bold text-white hover:bg-orange-700/30 px-4 py-2 rounded-lg transition-all duration-200"
+                >
+                  <Icon icon={Icons.home} size="sm" className="mr-1 inline" />
+                  Home
+                </Link>
+                <Link
+                  to="/nosotros"
+                  className="font-bold text-white hover:bg-orange-700/30 px-4 py-2 rounded-lg transition-all duration-200"
+                >
+                  <Icon icon={Icons.utensils} size="sm" className="mr-1 inline" />
+                  Nosotros
+                </Link>
+                <Link
+                  to="/carta"
+                  className="font-bold text-white hover:bg-orange-700/30 px-4 py-2 rounded-lg transition-all duration-200"
+                >
+                  <Icon icon={Icons.plate} size="sm" className="mr-1 inline" />
+                  Carta
+                </Link>
+                <Link
+                  to="/promociones"
+                  className="font-bold text-white hover:bg-orange-700/30 px-4 py-2 rounded-lg transition-all duration-200"
+                >
+                  <Icon icon={Icons.star} size="sm" className="mr-1 inline" />
+                  Promociones
+                </Link>
+                <Link
+                  to="/reservas"
+                  className="font-bold text-white hover:bg-orange-700/30 px-4 py-2 rounded-lg transition-all duration-200"
+                >
+                  <Icon icon={Icons.calendar} size="sm" className="mr-1 inline" />
+                  Reservas
+                </Link>
+              </>
+            )}
             {isAuthenticated && isAdmin && (
               <Link
                 to="/admin"
@@ -91,7 +107,7 @@ export default function Navbar() {
                 Admin
               </Link>
             )}
-            {isAuthenticated && user?.role === 'cashier' && (
+            {isAuthenticated && (user?.role === 'cashier' || isAdmin) && (
               <Link to="/cashier" className="font-bold text-white hover:bg-orange-700/30 px-4 py-2 rounded-lg transition-all duration-200 bg-orange-700/40 flex items-center gap-1">
                 <Icon icon={Icons.creditCard} size="sm" className="inline" />
                 Caja
@@ -103,42 +119,46 @@ export default function Navbar() {
                 Salón (Mesas)
               </Link>
             )}
-            {isAuthenticated && (user?.role === 'kitchen' || user?.role === 'bar') && (
+            {isAuthenticated && (user?.role === 'kitchen' || user?.role === 'bar' || isAdmin) && (
               <Link to="/kds" className="font-bold text-white hover:bg-orange-700/30 px-4 py-2 rounded-lg transition-all duration-200 bg-orange-700/40 flex items-center gap-1">
                 <Icon icon={Icons.list} size="sm" className="inline" />
-                KDS
+                Cocina / Barra
               </Link>
             )}
           </div>
 
           {/* Derecha - Login y Redes */}
           <div className="hidden xl:flex gap-4 items-center">
-            {/* Social Icons */}
-            <a
-              href="tel:+56958184425"
-              className="text-white hover:scale-110 transition"
-              title="Llamar"
-            >
-              <Icon icon={Icons.phone} size="lg" />
-            </a>
-            <a
-              href="https://wa.me/56958184425"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-white hover:scale-110 transition"
-              title="WhatsApp"
-            >
-              <Icon icon={Icons.whatsapp} size="lg" />
-            </a>
-            <a
-              href="https://instagram.com"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-white hover:scale-110 transition"
-              title="Instagram"
-            >
-              <Icon icon={Icons.instagram} size="lg" />
-            </a>
+            {!isStaff && (
+              <>
+                {/* Social Icons */}
+                <a
+                  href="tel:+56958184425"
+                  className="text-white hover:scale-110 transition"
+                  title="Llamar"
+                >
+                  <Icon icon={Icons.phone} size="lg" />
+                </a>
+                <a
+                  href="https://wa.me/56958184425"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-white hover:scale-110 transition"
+                  title="WhatsApp"
+                >
+                  <Icon icon={Icons.whatsapp} size="lg" />
+                </a>
+                <a
+                  href="https://instagram.com"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-white hover:scale-110 transition"
+                  title="Instagram"
+                >
+                  <Icon icon={Icons.instagram} size="lg" />
+                </a>
+              </>
+            )}
 
             {isAuthenticated && user ? (
               <div className="relative group">
@@ -156,29 +176,33 @@ export default function Navbar() {
                     {isAdmin && <p className="text-xs text-orange-600 font-bold">Admin</p>}
                   </div>
 
-                  <Link
-                    to="/mis-reservas"
-                    className="block px-4 py-2 text-gray-700 hover:bg-orange-50 flex items-center gap-2"
-                  >
-                    <Icon icon={Icons.calendar} size="sm" />
-                    Mis Reservas
-                  </Link>
+                  {!isStaff && (
+                    <>
+                      <Link
+                        to="/mis-reservas"
+                        className="block px-4 py-2 text-gray-700 hover:bg-orange-50 flex items-center gap-2"
+                      >
+                        <Icon icon={Icons.calendar} size="sm" />
+                        Mis Reservas
+                      </Link>
 
-                  <Link
-                    to="/mis-pedidos"
-                    className="block px-4 py-2 text-gray-700 hover:bg-orange-50 flex items-center gap-2"
-                  >
-                    <Icon icon={Icons.cart} size="sm" />
-                    Mis Pedidos
-                  </Link>
+                      <Link
+                        to="/mis-pedidos"
+                        className="block px-4 py-2 text-gray-700 hover:bg-orange-50 flex items-center gap-2"
+                      >
+                        <Icon icon={Icons.cart} size="sm" />
+                        Mis Pedidos
+                      </Link>
 
-                  <Link
-                    to="/checkout"
-                    className="block px-4 py-2 text-gray-700 hover:bg-orange-50 flex items-center gap-2"
-                  >
-                    <Icon icon={Icons.cart} size="sm" />
-                    Carrito
-                  </Link>
+                      <Link
+                        to="/checkout"
+                        className="block px-4 py-2 text-gray-700 hover:bg-orange-50 flex items-center gap-2"
+                      >
+                        <Icon icon={Icons.cart} size="sm" />
+                        Carrito
+                      </Link>
+                    </>
+                  )}
 
                   {isAdmin && (
                     <Link

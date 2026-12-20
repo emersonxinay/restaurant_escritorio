@@ -29,11 +29,13 @@ export interface PrintableTicket {
   footer?: string;
 }
 
+export type PrinterStationKey = 'caja' | 'cocina' | 'barra';
+
 const PRINTER_CONFIG_KEY = 'hazuki_printer_config';
 
-export function getSavedPrinterConfig(): PrinterConfig {
+export function getSavedPrinterConfig(station: PrinterStationKey = 'caja'): PrinterConfig {
   try {
-    const raw = localStorage.getItem(PRINTER_CONFIG_KEY);
+    const raw = localStorage.getItem(`${PRINTER_CONFIG_KEY}_${station}`) || (station === 'caja' ? localStorage.getItem(PRINTER_CONFIG_KEY) : null);
     if (raw) return JSON.parse(raw);
   } catch {
     // ignore storage errors
@@ -41,8 +43,11 @@ export function getSavedPrinterConfig(): PrinterConfig {
   return { type: 'system', paperWidth: 80, port: 9100 };
 }
 
-export function savePrinterConfig(config: PrinterConfig): void {
-  localStorage.setItem(PRINTER_CONFIG_KEY, JSON.stringify(config));
+export function savePrinterConfig(config: PrinterConfig, station: PrinterStationKey = 'caja'): void {
+  localStorage.setItem(`${PRINTER_CONFIG_KEY}_${station}`, JSON.stringify(config));
+  if (station === 'caja') {
+    localStorage.setItem(PRINTER_CONFIG_KEY, JSON.stringify(config));
+  }
 }
 
 function buildPlainEscPosBytes(ticket: PrintableTicket, paperWidth: 58 | 80): Uint8Array {

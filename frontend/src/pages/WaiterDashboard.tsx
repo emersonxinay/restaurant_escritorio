@@ -389,7 +389,20 @@ export default function WaiterDashboard() {
                             </div>
                           )}
                         </div>
-                        <div className="text-xs bg-blue-100 text-blue-800 inline-block px-2 rounded mt-1">En Cocina/Barra</div>
+                        <div className="flex items-center justify-between mt-2 pt-1 border-t border-gray-100">
+                          <span className="text-xs bg-blue-100 text-blue-800 px-2 py-0.5 rounded font-semibold">
+                            {(() => {
+                              const itemsList = order.order_items && order.order_items.length > 0 ? order.order_items : order.items || [];
+                              const stationIds = new Set(itemsList.map((i: any) => i.product?.station_id).filter(Boolean));
+                              if (stationIds.size === 0) return 'Sin estación asignada';
+                              const names = Array.from(stationIds).map((id) => (id === 1 ? 'Cocina' : id === 2 ? 'Barra' : `Estación #${id}`));
+                              return `En ${names.join(' / ')}`;
+                            })()}
+                          </span>
+                          <span className="text-[11px] font-semibold text-gray-500">
+                            {order.created_at ? new Date(order.created_at).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' }) : ''}
+                          </span>
+                        </div>
                       </div>
                     ))}
                   </div>
@@ -676,79 +689,140 @@ export default function WaiterDashboard() {
         </div>
       </div>
 
-      {/* Order Modal */}
-      {selectedOrder && (
-        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-[100] flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl shadow-xl w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden">
-            <div className="p-6 border-b border-gray-200 flex justify-between items-center bg-gray-50">
-              <div>
-                <h2 className="text-2xl font-black text-gray-900">Mesa {selectedOrder.table_id || 'N/A'}</h2>
-                <p className="text-sm font-semibold text-orange-600 mt-1">Pedido #{selectedOrder.order_number}</p>
-              </div>
-              <button onClick={() => setSelectedOrder(null)} className="text-gray-500 hover:bg-gray-100 p-2 rounded-full transition-colors">
-                <Icon icon={Icons.close} size="lg" />
-              </button>
-            </div>
-            
-            <div className="p-6 overflow-y-auto flex-1">
-              <h3 className="font-bold text-gray-800 mb-4 border-b pb-2">Detalles del Pedido</h3>
-              <div className="space-y-4">
-                {selectedOrder.order_items?.map((item: any) => (
-                  <div key={item.id} className="flex justify-between items-center border-b border-gray-100 pb-3">
-                    <div className="flex-1">
-                      <p className="font-bold text-gray-800">
-                        <span className="bg-gray-100 text-gray-600 px-2 py-0.5 rounded text-sm mr-2">{item.quantity}x</span>
-                        {item.product?.name || item.product_name}
-                      </p>
-                      <p className="text-sm text-gray-500 mt-1">
-                        Estado: <span className={`font-semibold ${
-                          item.status === 'delivered' ? 'text-green-600' :
-                          item.status === 'ready' ? 'text-blue-600' :
-                          'text-orange-500'
-                        }`}>{item.status.toUpperCase()}</span>
-                      </p>
-                    </div>
-                    <div className="font-bold text-gray-900">
-                      ${(item.quantity * (item.price || item.product?.price || 0)).toLocaleString('es-CL')}
-                    </div>
-                  </div>
-                ))}
-                {(!selectedOrder.order_items || selectedOrder.order_items.length === 0) && (
-                  <p className="text-gray-500 italic">No hay productos en este pedido.</p>
-                )}
-              </div>
-            </div>
+      {/* Order Modal - Responsive para celular, tablet y escritorio */}
+      {selectedOrder && (() => {
+        const itemsList = selectedOrder.order_items || [];
+        const undeliveredCount = itemsList.filter((i: any) => i.status !== 'delivered' && i.status !== 'rejected').length;
+        const orderTotal = Number(selectedOrder.total || 0);
+        const paidAmount = selectedOrder.payment_status === 'paid'
+          ? orderTotal
+          : Number(selectedOrder.paid_amount || 0);
+        const balanceDue = Math.max(0, orderTotal - paidAmount);
+        const isPaid = balanceDue === 0 || selectedOrder.payment_status === 'paid';
 
-            <div className="p-6 border-t border-gray-200 bg-gray-50 flex justify-between items-center">
-              <span className="text-gray-600 font-bold">Total del Pedido</span>
-              <span className="text-3xl font-black text-orange-600">${Number(selectedOrder.total || 0).toLocaleString('es-CL')}</span>
-            </div>
-            
-            <div className="p-4 bg-white border-t border-gray-100 grid grid-cols-2 gap-4">
-              <button
-                onClick={() => setSelectedOrder(null)}
-                className="bg-gray-200 hover:bg-gray-300 text-gray-800 font-bold py-3 rounded-xl transition"
-              >
-                Cerrar Modal
-              </button>
-              <button
-                onClick={() => {
-                  navigate(`/order-confirmation/${selectedOrder.id}`);
-                }}
-                className="bg-gray-800 hover:bg-gray-900 text-white font-bold py-3 rounded-xl transition"
-              >
-                Ver Comanda / Recibo
-              </button>
-              <button
-                onClick={() => setShowPaymentModal(true)}
-                className="bg-orange-500 hover:bg-orange-600 text-white font-bold py-3 rounded-xl transition"
-              >
-                Cobrar Mesa
-              </button>
+        return (
+          <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-[100] flex items-end sm:items-center justify-center p-0 sm:p-4">
+            <div className="bg-white rounded-t-2xl sm:rounded-2xl shadow-xl w-full max-w-lg max-h-[92vh] flex flex-col overflow-hidden">
+              <div className="p-4 sm:p-5 border-b border-gray-200 flex justify-between items-start bg-gray-50">
+                <div>
+                  <h2 className="text-xl sm:text-2xl font-black text-gray-900">Mesa {selectedOrder.table_id || 'N/A'}</h2>
+                  <p className="text-xs sm:text-sm font-semibold text-orange-600 mt-0.5">Pedido #{selectedOrder.order_number}</p>
+                  <div className="flex flex-wrap gap-1.5 mt-2">
+                    <span className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full ${
+                      undeliveredCount === 0 ? 'bg-green-100 text-green-700' : 'bg-amber-100 text-amber-800'
+                    }`}>
+                      {undeliveredCount === 0 ? '✓ Todo entregado' : `⏳ Faltan ${undeliveredCount} por entregar`}
+                    </span>
+                    <span className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full ${
+                      isPaid ? 'bg-emerald-100 text-emerald-700' : paidAmount > 0 ? 'bg-blue-100 text-blue-700' : 'bg-red-100 text-red-700'
+                    }`}>
+                      {isPaid ? '✓ Pagado' : paidAmount > 0 ? `Parcial · Falta $${balanceDue.toLocaleString('es-CL')}` : `Pendiente $${balanceDue.toLocaleString('es-CL')}`}
+                    </span>
+                  </div>
+                </div>
+                <button onClick={() => setSelectedOrder(null)} className="text-gray-500 hover:bg-gray-200 p-2 rounded-full transition-colors">
+                  <Icon icon={Icons.close} size="lg" />
+                </button>
+              </div>
+
+              {undeliveredCount > 0 && !isPaid && (
+                <div className="mx-4 mt-3 rounded-xl bg-amber-50 border border-amber-200 px-3.5 py-2.5 text-xs text-amber-900">
+                  <strong>Aviso:</strong> Aún hay {undeliveredCount} plato(s) sin entregar. Puedes cobrar ahora y la mesa seguirá <strong>En Atención</strong> hasta completar la entrega.
+                </div>
+              )}
+
+              <div className="p-4 sm:p-5 overflow-y-auto flex-1">
+                <h3 className="font-bold text-sm text-gray-800 mb-3 border-b pb-2">Detalles del Pedido</h3>
+                <div className="space-y-3">
+                  {itemsList.map((item: any) => (
+                    <div key={item.id} className="flex justify-between items-center border-b border-gray-100 pb-2.5">
+                      <div className="flex-1 pr-2">
+                        <p className="font-bold text-sm text-gray-800">
+                          <span className="bg-gray-100 text-gray-700 px-2 py-0.5 rounded text-xs mr-2">{item.quantity}x</span>
+                          {item.product?.name || item.product_name}
+                        </p>
+                        <p className="text-xs text-gray-500 mt-1">
+                          Estado: <span className={`font-semibold ${
+                            item.status === 'delivered' ? 'text-green-600' :
+                            item.status === 'ready' ? 'text-blue-600' :
+                            'text-orange-500'
+                          }`}>{item.status.toUpperCase()}</span>
+                        </p>
+                      </div>
+                      <div className="font-bold text-sm text-gray-900">
+                        ${(item.quantity * (item.price || item.product?.price || 0)).toLocaleString('es-CL')}
+                      </div>
+                    </div>
+                  ))}
+                  {itemsList.length === 0 && (
+                    <p className="text-gray-500 italic text-sm">No hay productos en este pedido.</p>
+                  )}
+                </div>
+              </div>
+
+              <div className="px-4 sm:px-5 py-3 border-t border-gray-200 bg-gray-50 space-y-1">
+                <div className="flex justify-between text-xs text-gray-600">
+                  <span>Total pedido</span>
+                  <span className="font-bold">${orderTotal.toLocaleString('es-CL')}</span>
+                </div>
+                {paidAmount > 0 && (
+                  <div className="flex justify-between text-xs text-emerald-700">
+                    <span>Ya pagado</span>
+                    <span className="font-bold">-${paidAmount.toLocaleString('es-CL')}</span>
+                  </div>
+                )}
+                <div className="flex justify-between items-center pt-1">
+                  <span className="text-gray-800 font-bold text-sm">Saldo por cobrar</span>
+                  <span className="text-2xl font-black text-orange-600">${balanceDue.toLocaleString('es-CL')}</span>
+                </div>
+              </div>
+
+              <div className="p-4 bg-white border-t border-gray-100 grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <button
+                  onClick={() => {
+                    const tId = selectedOrder.table_id;
+                    setSelectedOrder(null);
+                    if (tId) handleOpenTable(tId);
+                  }}
+                  className="min-h-[46px] bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold py-2.5 px-3 rounded-xl text-sm transition"
+                >
+                  + Agregar
+                </button>
+
+                {!isPaid ? (
+                  <button
+                    onClick={() => setShowPaymentModal(true)}
+                    className="min-h-[46px] bg-orange-600 hover:bg-orange-700 text-white font-bold py-2.5 px-3 rounded-xl text-sm transition shadow"
+                  >
+                    Cobrar ${balanceDue.toLocaleString('es-CL')}
+                  </button>
+                ) : undeliveredCount > 0 ? (
+                  <button
+                    onClick={() => handleDeliverOrder(selectedOrder.id)}
+                    className="min-h-[46px] bg-amber-500 hover:bg-amber-600 text-white font-bold py-2.5 px-3 rounded-xl text-sm transition shadow"
+                  >
+                    En Atención · Finalizar
+                  </button>
+                ) : (
+                  <button
+                    onClick={() => handleDeliverOrder(selectedOrder.id)}
+                    className="min-h-[46px] bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2.5 px-3 rounded-xl text-sm transition shadow"
+                  >
+                    ✓ Finalizar Mesa
+                  </button>
+                )}
+
+                <button
+                  onClick={() => navigate(`/order-confirmation/${selectedOrder.id}`)}
+                  className="min-h-[46px] bg-gray-900 hover:bg-black text-white font-bold py-2.5 px-3 rounded-xl text-sm transition"
+                >
+                  Precuenta / Recibo
+                </button>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {showPaymentModal && selectedOrder && (
         <WaiterPaymentModal

@@ -15,7 +15,23 @@ import AdminAuditLogs from '../components/AdminAuditLogs';
 import AnalyticsDashboard from '../components/AnalyticsDashboard';
 import AdminPrintersConfig from '../components/AdminPrintersConfig';
 import AdminReports from './AdminReports';
-import { Icon, Icons } from '../utils/icons';
+import {
+  LayoutDashboard,
+  BarChart3,
+  FolderTree,
+  UtensilsCrossed,
+  Percent,
+  ShoppingBag,
+  CalendarDays,
+  Flame,
+  Armchair,
+  Users,
+  Wallet,
+  Printer,
+  FileText,
+  ArrowRight,
+  Upload,
+} from 'lucide-react';
 
 interface DashboardStats {
   categories_count: number;
@@ -28,48 +44,130 @@ interface DashboardStats {
   };
 }
 
-function AdminDashboard({ stats, loading }: { stats: DashboardStats | null, loading: boolean }) {
+function AdminDashboard({ stats, loading }: { stats: DashboardStats | null; loading: boolean }) {
+  if (loading) {
+    return (
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        {[1, 2, 3, 4].map((i) => (
+          <div key={i} className="h-28 rounded-xl bg-gray-100 animate-pulse" />
+        ))}
+      </div>
+    );
+  }
+
+  if (!stats) return null;
+
+  const kpis = [
+    { label: 'Categorías', value: stats.categories_count, to: '/admin/categories', icon: FolderTree, accent: 'text-blue-600 bg-blue-50' },
+    { label: 'Productos en Carta', value: stats.products_count, to: '/admin/products', icon: UtensilsCrossed, accent: 'text-emerald-600 bg-emerald-50' },
+    { label: 'Reservaciones', value: stats.reservations_count, to: '/admin/reservations', icon: CalendarDays, accent: 'text-violet-600 bg-violet-50' },
+    { label: 'Usuarios / Equipo', value: stats.users_count, to: '/admin/users', icon: Users, accent: 'text-amber-600 bg-amber-50' },
+  ];
+
+  const quickActions = [
+    { title: 'Importar Carta Excel', desc: 'Sube o actualiza platos y precios masivamente', to: '/admin/products', icon: Upload },
+    { title: 'Configurar Impresoras', desc: 'IP 80mm/58mm para Caja, Cocina y Barra', to: '/admin/printers', icon: Printer },
+    { title: 'Ir a Caja (POS)', desc: 'Apertura, cobros y cierre de turno', to: '/cashier', icon: Wallet },
+    { title: 'Abrir Salón / Mesas', desc: 'Tomar pedidos y seguimiento Kanban', to: '/waiter', icon: Armchair },
+  ];
+
   return (
-    <div>
-      {loading ? (
-        <div className="text-center py-12">Cargando estadísticas...</div>
-      ) : stats ? (
-        <>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
-            <div className="bg-blue-100 rounded-lg p-6">
-              <h3 className="text-gray-600 font-bold mb-2">Categorías</h3>
-              <p className="text-4xl font-bold text-blue-600">{stats.categories_count}</p>
-            </div>
+    <div className="space-y-6">
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+        {kpis.map((kpi) => {
+          const IconComp = kpi.icon;
+          return (
+            <Link
+              key={kpi.label}
+              to={kpi.to}
+              className="group bg-white rounded-xl border border-gray-200 p-5 shadow-sm hover:border-orange-300 hover:shadow-md transition flex items-start justify-between"
+            >
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">{kpi.label}</p>
+                <p className="text-3xl font-black text-gray-900 mt-2">{kpi.value}</p>
+              </div>
+              <div className={`p-2.5 rounded-lg ${kpi.accent}`}>
+                <IconComp className="h-5 w-5" />
+              </div>
+            </Link>
+          );
+        })}
+      </div>
 
-            <div className="bg-green-100 rounded-lg p-6">
-              <h3 className="text-gray-600 font-bold mb-2">Productos</h3>
-              <p className="text-4xl font-bold text-green-600">{stats.products_count}</p>
-            </div>
-
-            <div className="bg-purple-100 rounded-lg p-6">
-              <h3 className="text-gray-600 font-bold mb-2">Reservaciones</h3>
-              <p className="text-4xl font-bold text-purple-600">{stats.reservations_count}</p>
-            </div>
-
-            <div className="bg-yellow-100 rounded-lg p-6">
-              <h3 className="text-gray-600 font-bold mb-2">Usuarios</h3>
-              <p className="text-4xl font-bold text-yellow-600">{stats.users_count}</p>
-            </div>
+      {stats.active_discount && (
+        <div className="bg-orange-50 border border-orange-200 rounded-xl p-4 flex items-center justify-between">
+          <div>
+            <span className="text-xs font-bold uppercase text-orange-700">Promoción Activa</span>
+            <p className="text-lg font-bold text-gray-900">
+              {stats.active_discount.title} — <span className="text-orange-600">{stats.active_discount.percentage}% OFF</span>
+            </p>
           </div>
+          <Link to="/admin/discounts" className="text-sm font-semibold text-orange-700 hover:underline">
+            Gestionar
+          </Link>
+        </div>
+      )}
 
-          {stats?.active_discount && (
-            <div className="bg-red-100 border-2 border-red-500 rounded-lg p-6">
-              <h3 className="text-lg font-bold mb-2">Descuento Activo</h3>
-              <p className="text-2xl font-bold text-red-600">
-                {stats.active_discount.title} - {stats.active_discount.percentage}% OFF
-              </p>
-            </div>
-          )}
-        </>
-      ) : null}
+      <div>
+        <h2 className="text-sm font-bold uppercase tracking-wide text-gray-500 mb-3">Accesos Rápidos</h2>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {quickActions.map((act) => {
+            const IconComp = act.icon;
+            return (
+              <Link
+                key={act.title}
+                to={act.to}
+                className="group bg-white rounded-xl border border-gray-200 p-4 hover:border-orange-400 hover:shadow-sm transition flex items-center justify-between gap-4"
+              >
+                <div className="flex items-center gap-3.5">
+                  <div className="p-2.5 rounded-lg bg-gray-100 text-gray-700 group-hover:bg-orange-100 group-hover:text-orange-600 transition">
+                    <IconComp className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <div className="font-bold text-sm text-gray-900">{act.title}</div>
+                    <div className="text-xs text-gray-500">{act.desc}</div>
+                  </div>
+                </div>
+                <ArrowRight className="h-4 w-4 text-gray-400 group-hover:text-orange-600 group-hover:translate-x-0.5 transition" />
+              </Link>
+            );
+          })}
+        </div>
+      </div>
     </div>
   );
 }
+
+const NAV_GROUPS = [
+  {
+    title: 'General',
+    items: [
+      { path: '', label: 'Inicio', icon: LayoutDashboard },
+      { path: 'analytics', label: 'Analítica', icon: BarChart3 },
+      { path: 'reports', label: 'Finanzas y Caja', icon: Wallet },
+    ],
+  },
+  {
+    title: 'Carta y Salón',
+    items: [
+      { path: 'products', label: 'Productos', icon: UtensilsCrossed },
+      { path: 'categories', label: 'Categorías', icon: FolderTree },
+      { path: 'discounts', label: 'Descuentos', icon: Percent },
+      { path: 'orders', label: 'Pedidos', icon: ShoppingBag },
+      { path: 'tables', label: 'Mesas', icon: Armchair },
+      { path: 'reservations', label: 'Reservas', icon: CalendarDays },
+    ],
+  },
+  {
+    title: 'Sistema',
+    items: [
+      { path: 'stations', label: 'Estaciones (KDS)', icon: Flame },
+      { path: 'printers', label: 'Impresoras', icon: Printer },
+      { path: 'users', label: 'Usuarios', icon: Users },
+      { path: 'audit-logs', label: 'Auditoría', icon: FileText },
+    ],
+  },
+];
 
 export default function Admin() {
   const { isAdmin } = useAuth();
@@ -99,95 +197,71 @@ export default function Admin() {
   }
 
   const isActive = (path: string) => {
-    if (path === '' && location.pathname === '/admin') return true;
+    if (path === '' && (location.pathname === '/admin' || location.pathname === '/admin/')) return true;
     if (path !== '' && location.pathname.startsWith(`/admin/${path}`)) return true;
     return false;
   };
 
-  const tabClasses = (path: string) =>
-    `flex items-center gap-2 px-6 py-3 font-semibold transition whitespace-nowrap ${
-      isActive(path)
-        ? 'bg-hazuki-orange text-white border-b-2 border-hazuki-orange'
-        : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-    }`;
-
   return (
     <MainLayout>
-      <div className="mb-8">
-        <h1 className="text-4xl font-bold mb-6">Panel Administrativo</h1>
+      <div className="flex flex-col lg:flex-row gap-6">
+        <aside className="lg:w-60 flex-shrink-0">
+          <div className="bg-white rounded-xl border border-gray-200 p-3 shadow-sm lg:sticky lg:top-20">
+            <div className="px-2 pb-3 mb-2 border-b border-gray-100">
+              <h1 className="text-base font-black text-gray-900">Panel Administrativo</h1>
+              <p className="text-xs text-gray-500">Gestión integral del local</p>
+            </div>
 
-        {/* Navigation Tabs */}
-        <div className="flex gap-2 border-b-2 border-gray-200 mb-8 overflow-x-auto bg-white rounded-t-lg">
-          <Link to="/admin" className={tabClasses('')}>
-            <Icon icon={Icons.cog} size="sm" />
-            Inicio
-          </Link>
-          <Link to="/admin/analytics" className={tabClasses('analytics')}>
-            <Icon icon={Icons.chartBar} size="sm" />
-            Analítica
-          </Link>
-          <Link to="/admin/categories" className={tabClasses('categories')}>
-            <Icon icon={Icons.list} size="sm" />
-            Categorías
-          </Link>
-          <Link to="/admin/products" className={tabClasses('products')}>
-            <Icon icon={Icons.plate} size="sm" />
-            Productos
-          </Link>
-          <Link to="/admin/discounts" className={tabClasses('discounts')}>
-            <Icon icon={Icons.star} size="sm" />
-            Descuentos
-          </Link>
-          <Link to="/admin/orders" className={tabClasses('orders')}>
-            <Icon icon={Icons.cart} size="sm" />
-            Pedidos
-          </Link>
-          <Link to="/admin/reservations" className={tabClasses('reservations')}>
-            <Icon icon={Icons.calendar} size="sm" />
-            Reservas
-          </Link>
-          <Link to="/admin/stations" className={tabClasses('stations')}>
-            <Icon icon={Icons.cog} size="sm" />
-            Estaciones
-          </Link>
-          <Link to="/admin/tables" className={tabClasses('tables')}>
-            <Icon icon={Icons.plate} size="sm" />
-            Mesas
-          </Link>
-          <Link to="/admin/users" className={tabClasses('users')}>
-            <Icon icon={Icons.users} size="sm" />
-            Usuarios
-          </Link>
-          <Link to="/admin/reports" className={tabClasses('reports')}>
-            <Icon icon={Icons.list} size="sm" />
-            Finanzas
-          </Link>
-          <Link to="/admin/printers" className={tabClasses('printers')}>
-            <Icon icon={Icons.cog} size="sm" />
-            Impresoras
-          </Link>
-          <Link to="/admin/audit-logs" className={tabClasses('audit-logs')}>
-            <Icon icon={Icons.menu} size="sm" />
-            Logs
-          </Link>
-        </div>
+            <nav className="space-y-4">
+              {NAV_GROUPS.map((group) => (
+                <div key={group.title}>
+                  <p className="px-2 mb-1.5 text-[11px] font-bold uppercase tracking-wider text-gray-400">
+                    {group.title}
+                  </p>
+                  <div className="flex lg:flex-col flex-wrap gap-1">
+                    {group.items.map((item) => {
+                      const IconComp = item.icon;
+                      const active = isActive(item.path);
+                      return (
+                        <Link
+                          key={item.path}
+                          to={item.path ? `/admin/${item.path}` : '/admin'}
+                          className={`flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-semibold transition ${
+                            active
+                              ? 'bg-orange-600 text-white shadow-sm'
+                              : 'text-gray-700 hover:bg-gray-100'
+                          }`}
+                        >
+                          <IconComp className="h-4 w-4 flex-shrink-0" />
+                          <span>{item.label}</span>
+                        </Link>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+            </nav>
+          </div>
+        </aside>
+
+        <section className="flex-1 min-w-0">
+          <Routes>
+            <Route path="/" element={<AdminDashboard stats={stats} loading={loading} />} />
+            <Route path="analytics" element={<AnalyticsDashboard />} />
+            <Route path="categories" element={<AdminCategoryList />} />
+            <Route path="products" element={<AdminProductList />} />
+            <Route path="discounts" element={<AdminDiscountList />} />
+            <Route path="orders" element={<AdminOrdersList />} />
+            <Route path="reservations" element={<AdminReservationsList />} />
+            <Route path="stations" element={<AdminStationsList />} />
+            <Route path="tables" element={<AdminTablesList />} />
+            <Route path="users" element={<AdminUsersList />} />
+            <Route path="reports" element={<AdminReports />} />
+            <Route path="printers" element={<AdminPrintersConfig />} />
+            <Route path="audit-logs" element={<AdminAuditLogs />} />
+          </Routes>
+        </section>
       </div>
-
-      <Routes>
-        <Route path="/" element={<AdminDashboard stats={stats} loading={loading} />} />
-        <Route path="analytics" element={<AnalyticsDashboard />} />
-        <Route path="categories" element={<AdminCategoryList />} />
-        <Route path="products" element={<AdminProductList />} />
-        <Route path="discounts" element={<AdminDiscountList />} />
-        <Route path="orders" element={<AdminOrdersList />} />
-        <Route path="reservations" element={<AdminReservationsList />} />
-        <Route path="stations" element={<AdminStationsList />} />
-        <Route path="tables" element={<AdminTablesList />} />
-        <Route path="users" element={<AdminUsersList />} />
-        <Route path="reports" element={<AdminReports />} />
-        <Route path="printers" element={<AdminPrintersConfig />} />
-        <Route path="audit-logs" element={<AdminAuditLogs />} />
-      </Routes>
     </MainLayout>
   );
 }

@@ -3,6 +3,8 @@ import { Icon, Icons } from '../utils/icons';
 import DeliveryMapModal from './DeliveryMapModal';
 import { useOrderStore } from '../stores/orderStore';
 import { Order } from '../types/models';
+import api from '../lib/api';
+import { printTicket } from '../services/printer';
 
 export default function AdminOrdersList() {
   const { orders, loading, error, fetchOrders, updateOrderStatus } = useOrderStore();
@@ -11,10 +13,107 @@ export default function AdminOrdersList() {
   const [cancelReason, setCancelReason] = useState('no_response');
   const [mapModalOpen, setMapModalOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
+  const [actionMsg, setActionMsg] = useState<string | null>(null);
+  const [actionBusy, setActionBusy] = useState(false);
 
   useEffect(() => {
     fetchOrders();
+    const interval = setInterval(() => {
+      fetchOrders();
+    }, 10000);
+    return () => clearInterval(interval);
   }, [fetchOrders]);
+
+  // Resumen en tiempo real de propinas por garzón
+  const tipsByWaiter = useMemo(() => {
+    const map = new Map<string, { name: string; tips: number; ordersCount: number }>();
+    for (const o of orders as any[]) {
+      if (o.status === 'cancelled') continue;
+      const tip = Number(o.tip_amount || 0);
+      const waiterName =
+        o.waiter?.name ||
+        o.waiter?.username ||
+        (o.waiter_id ? `Garzón #${o.waiter_id}` : o.cashier_id ? 'Caja / Admin' : 'Web / Cliente');
+      const current = map.get(waiterName) || { name: waiterName, tips: 0, ordersCount: 0 };
+      current.tips += tip;
+      current.ordersCount += 1;
+      map.set(waiterName, current);
+    }
+    return Array.from(map.values()).sort((a, b) => b.tips - a.tips);
+  }, [orders]);
+
+  const handleReprintTicket = async (order: any) => {
+    setActionBusy(true);
+    setActionMsg(null);
+    try {
+      const itemsList = order.order_items && order.order_items.length > 0 ? order.order_items : order.items || [];
+      await printTicket({
+        header: 'HAZUKI POS',
+        subHeader: 'REIMPRESION DE TICKET',
+        orderNumber: order.order_number,
+        tableName: order.table_id ? `Mesa ${order.table_id}` : order.delivery_type,
+        waiterName: order.waiter?.name || order.customer_name,
+        items: itemsList.map((it: any) => ({
+          name: it.product?.name || it.product_name || 'Producto',
+          quantity: it.quantity,
+          price: Number(it.price || it.product?.price || 0),
+          notes: it.notes,
+        })),
+        total: Number(order.total || 0),
+        footer: 'Gracias por su preferencia',
+      });
+      setActionMsg('Ticket reenviado a la impresora.');
+    } catch (err: any) {
+      setActionMsg(err?.message || 'Error al reimprimir ticket.');
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const handleRepeatOrder = async (order: any) => {
+    if (!confirm(`¿Repetir el pedido #${order.order_number} y enviarlo a Cocina/Barra ahora?`)) return;
+    setActionBusy(true);
+    setActionMsg(null);
+    try {
+      const itemsList = order.order_items && order.order_items.length > 0 ? order.order_items : order.items || [];
+      await api.post('/orders', {
+        customer_name: order.customer_name || 'Cliente',
+        customer_phone: order.customer_phone || '000000000',
+        delivery_type: order.delivery_type || 'dine_in',
+        table_id: order.table_id || undefined,
+        notes: `Repetición de #${order.order_number}${order.notes ? ` - ${order.notes}` : ''}`,
+        items: itemsList.map((it: any) => ({
+          product_id: it.product_id || it.product?.id,
+          quantity: it.quantity,
+          notes: it.notes || '',
+        })),
+      });
+      await fetchOrders();
+      setActionMsg('Pedido repetido y enviado a Cocina/Barra en tiempo real.');
+    } catch (err: any) {
+      setActionMsg(err?.response?.data?.message || 'Error al repetir el pedido.');
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const handleEmitDocument = async (order: any) => {
+    setActionBusy(true);
+    setActionMsg(null);
+    try {
+      const { data } = await api.post('/billing/emit', {
+        order_id: order.id,
+        doc_type: 'boleta',
+        customer_name: order.customer_name || 'Consumidor Final',
+        total: Number(order.total || 0),
+      });
+      setActionMsg(`Boleta emitida: Folio ${data.folio} (${data.status})`);
+    } catch (err: any) {
+      setActionMsg(err?.response?.data?.message || 'Error al emitir boleta.');
+    } finally {
+      setActionBusy(false);
+    }
+  };
   
   // When orders update, refresh selectedOrder to show real-time changes
   useEffect(() => {
@@ -335,10 +434,73 @@ export default function AdminOrdersList() {
                 </div>
               )}
 
-              <div className="border-t pt-4">
-                <p className="text-sm text-gray-600 font-semibold">Total</p>
-                <p className="text-2xl font-bold text-orange-600">${selectedOrder.total.toLocaleString('es-CL')}</p>
+              <div className="border-t pt-4 space-y-1">
+                <div className="flex justify-between text-sm text-gray-600">
+                  <span>Garzón</span>
+                  <span className="font-semibold text-gray-900">
+                    {(selectedOrder as any).waiter?.name ||
+                      (selectedOrder as any).waiter?.username ||
+                      ((selectedOrder as any).cashier_id ? 'Caja / Admin' : 'Web / Cliente')}
+                  </span>
+                </div>
+                <div className="flex justify-between text-sm text-gray-600">
+                  <span>Propina</span>
+                  <span className="font-semibold text-emerald-700">
+                    ${Number((selectedOrder as any).tip_amount || 0).toLocaleString('es-CL')}
+                  </span>
+                </div>
+                <div className="flex justify-between items-baseline pt-2">
+                  <span className="text-sm text-gray-600 font-semibold">Total</span>
+                  <span className="text-2xl font-bold text-orange-600">${selectedOrder.total.toLocaleString('es-CL')}</span>
+                </div>
               </div>
+
+              {/* Acciones de operación real: Reimprimir, Repetir, Boleta */}
+              <div className="grid grid-cols-3 gap-2 pt-2">
+                <button
+                  type="button"
+                  disabled={actionBusy}
+                  onClick={() => handleReprintTicket(selectedOrder)}
+                  className="px-2.5 py-2 rounded-lg bg-gray-900 hover:bg-black text-white text-xs font-bold transition disabled:opacity-50"
+                >
+                  Reimprimir
+                </button>
+                <button
+                  type="button"
+                  disabled={actionBusy}
+                  onClick={() => handleRepeatOrder(selectedOrder)}
+                  className="px-2.5 py-2 rounded-lg bg-orange-600 hover:bg-orange-700 text-white text-xs font-bold transition disabled:opacity-50"
+                >
+                  Repetir Pedido
+                </button>
+                <button
+                  type="button"
+                  disabled={actionBusy}
+                  onClick={() => handleEmitDocument(selectedOrder)}
+                  className="px-2.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition disabled:opacity-50"
+                >
+                  Emitir Boleta
+                </button>
+              </div>
+              {actionMsg && (
+                <div className="rounded-lg bg-blue-50 border border-blue-200 px-3 py-2 text-xs font-semibold text-blue-800">
+                  {actionMsg}
+                </div>
+              )}
+
+              {tipsByWaiter.length > 0 && (
+                <div className="border-t pt-3">
+                  <p className="text-xs font-bold uppercase tracking-wide text-gray-500 mb-2">Propinas por Garzón (En vivo)</p>
+                  <div className="space-y-1">
+                    {tipsByWaiter.map((w) => (
+                      <div key={w.name} className="flex justify-between text-xs bg-gray-50 px-2.5 py-1.5 rounded">
+                        <span className="font-semibold text-gray-700">{w.name} ({w.ordersCount} ped.)</span>
+                        <span className="font-bold text-emerald-700">${w.tips.toLocaleString('es-CL')}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               <div className="pt-4 border-t">
                 {selectedOrder.status === 'pending' && (

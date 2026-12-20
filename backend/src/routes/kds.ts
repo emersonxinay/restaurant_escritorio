@@ -29,9 +29,14 @@ router.get('/items', authenticateToken, requireRole(['kitchen', 'bar', 'admin'])
     const dbUser = await User.findByPk(user?.id);
     const stationId = dbUser?.station_id;
 
-    // If user is not admin and has a station_id, filter by their station
+    // If user is not admin and has a station_id, filter by their station (and include unassigned products so no order is lost)
     if (user?.role !== 'admin' && stationId) {
-      includeProduct.where = { station_id: stationId };
+      includeProduct.where = {
+        [Op.or]: [
+          { station_id: stationId },
+          { station_id: null }
+        ]
+      };
       includeProduct.required = true;
     }
 

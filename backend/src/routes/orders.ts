@@ -72,7 +72,7 @@ router.post('/', optionalAuth, async (req: AuthRequest, res: Response) => {
       status: initialStatus,
       payment_status: 'pending',
       table_id: table_id || null,
-      waiter_id: (req.user?.role === 'waiter') ? req.user.id : null,
+      waiter_id: req.body.waiter_id || ((req.user?.role === 'waiter' || req.user?.role === 'cashier' || req.user?.role === 'admin') ? req.user.id : null),
       cashier_id: (req.user?.role === 'cashier' || req.user?.role === 'admin') ? req.user.id : null,
       notes
     }, { transaction: t });

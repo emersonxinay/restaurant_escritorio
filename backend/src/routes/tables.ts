@@ -121,4 +121,109 @@ router.delete('/:id', authenticateToken, requireRole(['admin']), async (req: Aut
   }
 });
 
+// POST /api/tables/transfer - Cambiar pedido activo de una mesa a otra
+router.post('/transfer', authenticateToken, async (req: AuthRequest, res: Response) => {
+  try {
+    const { fromTableId, toTableId } = req.body;
+    if (!fromTableId || !toTableId || fromTableId === toTableId) {
+      return res.status(400).json({ message: 'Mesas de origen y destino inválidas' });
+    }
+
+    const fromTable = await Table.findByPk(fromTableId);
+    const toTable = await Table.findByPk(toTableId);
+    if (!fromTable || !toTable) {
+      return res.status(404).json({ message: 'Mesa no encontrada' });
+    }
+
+    await Order.update(
+      { table_id: Number(toTableId) },
+      { where: { table_id: Number(fromTableId), payment_status: { [Op.ne]: 'paid' }, status: { [Op.ne]: 'cancelled' } } }
+    );
+
+    fromTable.status = 'available';
+    toTable.status = 'occupied';
+    await fromTable.save();
+    await toTable.save();
+
+    return res.json({ success: true, message: `Mesa #${fromTable.number} transferida a Mesa #${toTable.number}` });
+  } catch (error: any) {
+    return res.status(500).json({ message: error.message });
+  }
+});
+
+// POST /api/tables/merge - Unir pedidos activos de una mesa origen dentro de una mesa destino
+router.post('/merge', authenticateToken, async (req: AuthRequest, res: Response) => {
+  try {
+    const { sourceTableId, targetTableId } = req.body;
+    if (!sourceTableId || !targetTableId || sourceTableId === targetTableId) {
+      return res.status(400).json({ message: 'Mesas de origen y destino inválidas' });
+    }
+
+    const sourceOrder = await Order.findOne({
+      where: { table_id: Number(sourceTableId), payment_status: { [Op.ne]: 'paid' }, status: { [Op.ne]: 'cancelled' } }
+    });
+    const targetOrder = await Order.findOne({
+      where: { table_id: Number(targetTableId), payment_status: { [Op.ne]: 'paid' }, status: { [Op.ne]: 'cancelled' } }
+    });
+
+    if (!sourceOrder || !targetOrder) {
+      return res.status(404).json({ message: 'Ambas mesas deben tener un pedido activo para unirlas' });
+    }
+
+    await OrderItem.update({ order_id: targetOrder.id }, { where: { order_id: sourceOrder.id } });
+    targetOrder.total = Number(targetOrder.total || 0) + Number(sourceOrder.total || 0);
+    await targetOrder.save();
+
+    sourceOrder.status = 'cancelled';
+    await sourceOrder.save();
+
+    await Table.update({ status: 'available' }, { where: { id: Number(sourceTableId) } });
+
+    return res.json({ success: true, targetOrderId: targetOrder.id, message: 'Mesas unidas correctamente' });
+  } catch (error: any) {
+    return res.status(500).json({ message: error.message });
+  }
+});
+
+// POST /api/tables/split-order - Dividir cuenta moviendo items seleccionados a un nuevo pedido en la misma mesa
+router.post('/split-order', authenticateToken, async (req: AuthRequest, res: Response) => {
+  try {
+    const { orderId, itemIds } = req.body;
+    if (!orderId || !Array.isArray(itemIds) || itemIds.length === 0) {
+      return res.status(400).json({ message: 'Se requiere orderId y al menos un itemId para dividir la cuenta' });
+    }
+
+    const originalOrder = await Order.findByPk(orderId);
+    if (!originalOrder) return res.status(404).json({ message: 'Pedido no encontrado' });
+
+    const itemsToMove = await OrderItem.findAll({
+      where: { id: { [Op.in]: itemIds }, order_id: originalOrder.id }
+    });
+    if (itemsToMove.length === 0) {
+      return res.status(400).json({ message: 'No se encontraron ítems válidos para dividir' });
+    }
+
+    const splitTotal = itemsToMove.reduce((sum, it: any) => sum + Number(it.price || 0) * Number(it.quantity || 1), 0);
+
+    const newOrder = await Order.create({
+      order_number: `${originalOrder.order_number}-DIV`,
+      table_id: originalOrder.table_id,
+      waiter_id: originalOrder.waiter_id,
+      customer_name: originalOrder.customer_name,
+      delivery_type: originalOrder.delivery_type,
+      status: originalOrder.status,
+      payment_status: 'pending',
+      total: splitTotal
+    } as any);
+
+    await OrderItem.update({ order_id: newOrder.id }, { where: { id: { [Op.in]: itemIds } } });
+    originalOrder.total = Math.max(0, Number(originalOrder.total || 0) - splitTotal);
+    await originalOrder.save();
+
+    return res.status(201).json({ success: true, newOrderId: newOrder.id, splitTotal });
+  } catch (error: any) {
+    return res.status(500).json({ message: error.message });
+  }
+});
+
 export default router;

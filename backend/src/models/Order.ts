@@ -69,9 +69,14 @@ class Order extends Model<OrderAttributes, OrderCreationAttributes> implements O
   public waiter?: User;
 
   generateOrderNumber(): string {
-    const timestamp = Date.now().toString().slice(-6);
-    const random = Math.random().toString(36).substring(2, 6).toUpperCase();
-    return `ORD-${timestamp}-${random}`;
+    // Correlativo ascendente del 001 al 1000 + Mesa o Nombre (reinicia en 001 al pasar de 1000)
+    const idNum = Number(this.id || 1);
+    const seq = ((idNum - 1) % 1000) + 1;
+    const cycle = Math.floor((idNum - 1) / 1000);
+    const seqStr = String(seq).padStart(3, '0');
+    const rawLabel = this.table_id ? `Mesa ${this.table_id}` : (this.customer_name || 'Cliente');
+    const cleanLabel = rawLabel.trim().slice(0, 22);
+    return cycle === 0 ? `${seqStr} - ${cleanLabel}` : `${seqStr} - ${cleanLabel} (${cycle + 1})`;
   }
 }
 

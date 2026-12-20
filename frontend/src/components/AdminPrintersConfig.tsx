@@ -3,26 +3,40 @@ import { Printer, CheckCircle2, AlertCircle, Wifi, Bluetooth, Monitor } from 'lu
 import {
   PrinterConfig,
   PrinterConnectionType,
+  PrinterStationKey,
   getSavedPrinterConfig,
   savePrinterConfig,
   printTicket,
 } from '../services/printer';
 import api from '../lib/api';
 
+const STATIONS: Array<{ key: PrinterStationKey; label: string }> = [
+  { key: 'caja', label: 'Caja (Boletas / Cierres)' },
+  { key: 'cocina', label: 'Cocina (Comandas)' },
+  { key: 'barra', label: 'Barra (Tragos / Sushi)' },
+];
+
 export default function AdminPrintersConfig() {
-  const [config, setConfig] = useState<PrinterConfig>(() => getSavedPrinterConfig());
+  const [station, setStation] = useState<PrinterStationKey>('caja');
+  const [config, setConfig] = useState<PrinterConfig>(() => getSavedPrinterConfig('caja'));
   const [testing, setTesting] = useState(false);
   const [status, setStatus] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
+  const handleSelectStation = (nextStation: PrinterStationKey) => {
+    setStation(nextStation);
+    setConfig(getSavedPrinterConfig(nextStation));
+    setStatus(null);
+  };
+
   const handleSave = () => {
-    savePrinterConfig(config);
-    setStatus({ type: 'success', text: 'Configuración de impresora guardada correctamente.' });
+    savePrinterConfig(config, station);
+    setStatus({ type: 'success', text: `Configuración de impresora de ${station.toUpperCase()} guardada.` });
   };
 
   const handleTestPrint = async () => {
     setTesting(true);
     setStatus(null);
-    savePrinterConfig(config);
+    savePrinterConfig(config, station);
 
     try {
       if (config.type === 'network') {
@@ -78,6 +92,26 @@ export default function AdminPrintersConfig() {
       </div>
 
       <div className="space-y-6">
+        <div>
+          <label className="block text-sm font-bold text-gray-700 mb-2">Estación / Punto de Impresión</label>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            {STATIONS.map((st) => (
+              <button
+                key={st.key}
+                type="button"
+                onClick={() => handleSelectStation(st.key)}
+                className={`py-2.5 px-3 rounded-lg font-bold text-xs sm:text-sm border-2 transition ${
+                  station === st.key
+                    ? 'border-orange-500 bg-orange-50 text-orange-700'
+                    : 'border-gray-200 text-gray-700 hover:bg-gray-50'
+                }`}
+              >
+                {st.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
         <div>
           <label className="block text-sm font-bold text-gray-700 mb-2">Tipo de conexión</label>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
