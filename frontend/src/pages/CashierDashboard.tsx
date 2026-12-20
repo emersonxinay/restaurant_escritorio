@@ -426,47 +426,49 @@ export default function CashierDashboard() {
 
   return (
     <MainLayout>
-      <div className="min-h-screen bg-gray-50 py-8">
+      <div className="min-h-screen bg-gray-50 py-4">
         <div className="max-w-7xl mx-auto px-4">
-          <div className="flex justify-between items-center mb-8">
-            <h1 className="text-3xl font-black text-gray-900 flex items-center gap-3">
-              <Icon icon={Icons.creditCard} size="lg" className="text-orange-600" />
-              Panel de Caja
-            </h1>
-            <div className="flex items-center gap-4">
-              <button 
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 mb-5">
+            <div className="flex items-center justify-between lg:justify-start gap-3">
+              <h1 className="text-2xl font-black text-gray-900 flex items-center gap-2 whitespace-nowrap">
+                <Icon icon={Icons.creditCard} size="md" className="text-orange-600" />
+                Caja POS
+              </h1>
+              <button
                 onClick={toggleMute}
-                className={`px-4 py-2 rounded-full font-bold text-sm ${isMuted ? 'bg-red-100 text-red-700' : 'bg-gray-200 text-gray-700'}`}
+                title={isMuted ? 'Activar sonido' : 'Silenciar sonido'}
+                className={`px-3 py-1.5 rounded-full font-bold text-xs whitespace-nowrap transition ${isMuted ? 'bg-red-100 text-red-700' : 'bg-gray-200 text-gray-700 hover:bg-gray-300'}`}
               >
-                {isMuted ? '🔇 Sonido Silenciado' : '🔊 Sonido Activado'}
+                {isMuted ? '🔇 Silencio' : '🔊 Sonido'}
               </button>
-              <div className="flex bg-white rounded-lg p-1 shadow-sm border border-gray-200">
-              <button 
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5 bg-white rounded-xl p-1.5 shadow-sm border border-gray-200">
+              <button
                 onClick={() => setActiveTab('approve')}
-                className={`px-4 py-2 rounded-md font-medium text-sm transition-colors relative ${activeTab === 'approve' ? 'bg-orange-100 text-orange-700' : 'text-gray-600 hover:bg-gray-50'}`}
+                className={`px-3.5 py-2 rounded-lg font-semibold text-xs sm:text-sm whitespace-nowrap transition-colors relative ${activeTab === 'approve' ? 'bg-orange-600 text-white shadow-sm' : 'text-gray-700 hover:bg-gray-100'}`}
               >
-                Aprobar Pedidos Nuevos
+                Aprobar
                 {ordersToApprove.length > 0 && (
-                  <span className="absolute -top-1 -right-1 bg-red-500 text-white text-[10px] w-4 h-4 rounded-full flex items-center justify-center font-bold">
+                  <span className="ml-1.5 inline-flex bg-red-500 text-white text-[10px] px-1.5 py-0.5 rounded-full font-bold">
                     {ordersToApprove.length}
                   </span>
                 )}
               </button>
-              <button 
+              <button
                 onClick={() => setActiveTab('payments')}
-                className={`px-4 py-2 rounded-md font-medium text-sm transition-colors ${activeTab === 'payments' ? 'bg-orange-100 text-orange-700' : 'text-gray-600 hover:bg-gray-50'}`}
+                className={`px-3.5 py-2 rounded-lg font-semibold text-xs sm:text-sm whitespace-nowrap transition-colors ${activeTab === 'payments' ? 'bg-orange-600 text-white shadow-sm' : 'text-gray-700 hover:bg-gray-100'}`}
               >
-                Cuentas Pendientes
+                Por Cobrar
               </button>
-              <button 
+              <button
                 onClick={() => setActiveTab('history')}
-                className={`px-4 py-2 rounded-md font-medium text-sm transition-colors ${activeTab === 'history' ? 'bg-orange-100 text-orange-700' : 'text-gray-600 hover:bg-gray-50'}`}
+                className={`px-3.5 py-2 rounded-lg font-semibold text-xs sm:text-sm whitespace-nowrap transition-colors ${activeTab === 'history' ? 'bg-orange-600 text-white shadow-sm' : 'text-gray-700 hover:bg-gray-100'}`}
               >
-                Historial de Pagos
+                Pagos
               </button>
-              <button 
+              <button
                 onClick={() => setActiveTab('reports')}
-                className={`px-4 py-2 rounded-md font-medium text-sm transition-colors ${activeTab === 'reports' ? 'bg-orange-100 text-orange-700' : 'text-gray-600 hover:bg-gray-50'}`}
+                className={`px-3.5 py-2 rounded-lg font-semibold text-xs sm:text-sm whitespace-nowrap transition-colors ${activeTab === 'reports' ? 'bg-orange-600 text-white shadow-sm' : 'text-gray-700 hover:bg-gray-100'}`}
               >
                 Control de Caja
               </button>
@@ -474,12 +476,11 @@ export default function CashierDashboard() {
                 onClick={() => setActiveTab('pos')}
                 className={`px-4 py-2 rounded-md font-medium text-sm transition-colors bg-green-50 text-green-700 border border-green-200 hover:bg-green-100 ml-2`}
               >
-                <div className="flex items-center justify-center gap-2">
+                <div className="flex items-center justify-center gap-1.5 whitespace-nowrap">
                   <Icon icon={Icons.plus} size="sm" />
-                  Nuevo Pedido (POS)
+                  Nuevo Pedido
                 </div>
               </button>
-              </div>
             </div>
           </div>
 

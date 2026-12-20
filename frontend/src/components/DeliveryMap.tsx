@@ -46,24 +46,27 @@ export default function DeliveryMap({ onLocationSelect, onValidityChange }: Deli
         13
       );
 
-      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        attribution: '© OpenStreetMap contributors',
-        maxZoom: 19
+      L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+        attribution: '© OpenStreetMap contributors © CARTO',
+        subdomains: 'abcd',
+        maxZoom: 20
       }).addTo(map.current);
 
-      // Marcador del restaurante
+      // Marcador del restaurante (divIcon local sin dependencias externas)
       L.marker([RESTAURANT_LOCATION.lat, RESTAURANT_LOCATION.lng], {
-        icon: L.icon({
-          iconUrl: 'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-2x-green.png',
-          shadowUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/0.7.7/images/marker-shadow.png',
-          iconSize: [25, 41],
-          iconAnchor: [12, 41],
-          popupAnchor: [1, -34],
-          shadowSize: [41, 41]
+        icon: L.divIcon({
+          className: '',
+          html: '<div style="width:28px;height:28px;border-radius:50%;background:#16a34a;border:3px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;color:#fff;font-weight:900;font-size:13px;">H</div>',
+          iconSize: [28, 28],
+          iconAnchor: [14, 14],
         })
       })
         .addTo(map.current)
         .bindPopup(`${RESTAURANT_ADDRESS}`);
+
+      setTimeout(() => {
+        map.current?.invalidateSize();
+      }, 200);
 
       // Círculo de cobertura visual (4.8 km - menor que 5 km para evitar problemas en la frontera)
       circleRef.current = L.circle([RESTAURANT_LOCATION.lat, RESTAURANT_LOCATION.lng], {

@@ -13,6 +13,7 @@ export default function AdminOrdersList() {
   const [cancelReason, setCancelReason] = useState('no_response');
   const [mapModalOpen, setMapModalOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'active' | 'delivered' | 'cancelled'>('all');
   const [actionMsg, setActionMsg] = useState<string | null>(null);
   const [actionBusy, setActionBusy] = useState(false);
 
@@ -107,7 +108,13 @@ export default function AdminOrdersList() {
         customer_name: order.customer_name || 'Consumidor Final',
         total: Number(order.total || 0),
       });
-      setActionMsg(`Boleta emitida: Folio ${data.folio} (${data.status})`);
+      const statusLabel =
+        data.status === 'issued_electronic'
+          ? 'Electrónica'
+          : data.status === 'pending_sync'
+            ? 'Pendiente de sincronizar'
+            : 'Local';
+      setActionMsg(`Boleta emitida · Folio ${data.folio} (${statusLabel})`);
     } catch (err: any) {
       setActionMsg(err?.response?.data?.message || 'Error al emitir boleta.');
     } finally {
@@ -220,12 +227,19 @@ export default function AdminOrdersList() {
   };
 
   const filteredOrders = useMemo(() => {
-    return orders.filter(order => 
-      order.order_number.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      order.customer_name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      order.customer_phone.includes(searchTerm)
-    );
-  }, [orders, searchTerm]);
+    return orders.filter(order => {
+      if (statusFilter === 'pending' && order.status !== 'pending') return false;
+      if (statusFilter === 'active' && !['confirmed', 'preparing', 'ready', 'on_the_way'].includes(order.status)) return false;
+      if (statusFilter === 'delivered' && order.status !== 'delivered') return false;
+      if (statusFilter === 'cancelled' && order.status !== 'cancelled') return false;
+
+      return (
+        order.order_number.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        order.customer_name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        order.customer_phone.includes(searchTerm)
+      );
+    });
+  }, [orders, searchTerm, statusFilter]);
 
   if (loading) {
     return (
@@ -328,8 +342,12 @@ export default function AdminOrdersList() {
 
               <div>
                 <p className="text-sm text-gray-600 font-semibold">Tipo de Entrega</p>
-                <p className="text-gray-900">
-                  {selectedOrder.delivery_type === 'pickup' ? 'Retiro en Local' : 'Delivery a Domicilio'}
+                <p className="text-gray-900 font-medium">
+                  {selectedOrder.delivery_type === 'dine_in'
+                    ? `Consumo en Mesa${(selectedOrder as any).table_id ? ` #${(selectedOrder as any).table_id}` : ''}`
+                    : selectedOrder.delivery_type === 'pickup'
+                      ? 'Retiro en Local'
+                      : 'Delivery a Domicilio'}
                 </p>
               </div>
 
