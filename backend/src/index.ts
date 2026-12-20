@@ -12,6 +12,7 @@ import { Op } from 'sequelize';
 import { createServer } from 'http';
 import { socketService } from './services/socket';
 import path from 'path';
+import os from 'os';
 import { fileURLToPath } from 'url';
 
 
@@ -30,6 +31,9 @@ import paymentRoutes from './routes/payments';
 import kdsRoutes from './routes/kds';
 import waiterRoutes from './routes/waiter';
 import cashierRoutes from './routes/cashier';
+import printerRoutes from './routes/printers';
+import syncRoutes from './routes/sync';
+import { cloudSyncService } from './services/syncService';
 
 // Load environment variables
 dotenv.config();
@@ -42,7 +46,8 @@ const PORT = process.env.PORT || 3000;
 
 // Middleware
 app.use(helmet({
-  crossOriginResourcePolicy: false // Allow CORS for static files
+  crossOriginResourcePolicy: false, // Allow CORS for static files
+  contentSecurityPolicy: false // Disable CSP to prevent upgrade-insecure-requests on local IPs
 }));
 app.use(cors({
   origin: '*',
@@ -57,7 +62,8 @@ app.use(express.urlencoded({ extended: true }));
 app.use('/uploads', cors(), express.static(process.env.UPLOAD_DIR || 'uploads'));
 
 // Serve React Frontend static files
-app.use(express.static(path.join(__dirname, '../public')));
+const publicDir = process.env.PUBLIC_DIR || path.join(__dirname, '../public');
+app.use(express.static(publicDir));
 
 // Swagger documentation
 app.use('/api/docs', swaggerUi.serve, swaggerUi.setup(specs, {
@@ -81,10 +87,32 @@ app.use('/api/payments', paymentRoutes);
 app.use('/api/kds', kdsRoutes);
 app.use('/api/waiter', waiterRoutes);
 app.use('/api/cashier', cashierRoutes);
+app.use('/api/printers', printerRoutes);
+app.use('/api/sync', syncRoutes);
 
 // Health check
 app.get('/health', (req, res) => {
   res.json({ status: 'OK', timestamp: new Date().toISOString() });
+});
+
+// Local network info for connecting mobile/tablet devices over LAN Wi-Fi without internet
+app.get('/api/network-info', (req, res) => {
+  const interfaces = os.networkInterfaces();
+  const addresses: string[] = [];
+  for (const ifaceList of Object.values(interfaces)) {
+    if (!ifaceList) continue;
+    for (const iface of ifaceList) {
+      if (iface.family === 'IPv4' && !iface.internal) {
+        addresses.push(iface.address);
+      }
+    }
+  }
+  const port = Number(PORT);
+  res.json({
+    port,
+    addresses,
+    urls: addresses.map((ip) => `http://${ip}:${port}`)
+  });
 });
 
 // Swagger UI redirect
@@ -99,7 +127,7 @@ app.use('/api', (req, res) => {
 
 // React Router fallback (for all non-API routes)
 app.get('*', (req, res) => {
-  res.sendFile(path.join(__dirname, '../public/index.html'));
+  res.sendFile(path.join(publicDir, 'index.html'));
 });
 
 // Error handler
@@ -122,6 +150,7 @@ sequelize
   })
   .then(() => {
     console.log('✓ Database models synchronized');
+    cloudSyncService.init().catch(err => console.error('Error initializing cloud sync:', err));
     
     
     // Check and seed admin user if not exists

@@ -1,0 +1,173 @@
+import api from '../lib/api';
+
+export type PrinterConnectionType = 'network' | 'bluetooth' | 'system';
+
+export interface PrinterConfig {
+  type: PrinterConnectionType;
+  paperWidth: 58 | 80;
+  host?: string; // LAN/Wi-Fi printer IP (e.g. 192.168.1.200)
+  port?: number; // Default 9100 for ESC/POS
+  openDrawer?: boolean;
+}
+
+export interface PrintableTicket {
+  header?: string;
+  subHeader?: string;
+  orderNumber?: string | number;
+  tableName?: string;
+  waiterName?: string;
+  date?: string;
+  items: Array<{
+    name: string;
+    quantity: number;
+    price: number;
+    notes?: string;
+  }>;
+  subtotal?: number;
+  discount?: number;
+  total: number;
+  footer?: string;
+}
+
+const PRINTER_CONFIG_KEY = 'hazuki_printer_config';
+
+export function getSavedPrinterConfig(): PrinterConfig {
+  try {
+    const raw = localStorage.getItem(PRINTER_CONFIG_KEY);
+    if (raw) return JSON.parse(raw);
+  } catch {
+    // ignore storage errors
+  }
+  return { type: 'system', paperWidth: 80, port: 9100 };
+}
+
+export function savePrinterConfig(config: PrinterConfig): void {
+  localStorage.setItem(PRINTER_CONFIG_KEY, JSON.stringify(config));
+}
+
+function buildPlainEscPosBytes(ticket: PrintableTicket, paperWidth: 58 | 80): Uint8Array {
+  const cols = paperWidth === 58 ? 32 : 48;
+  const line = '-'.repeat(cols);
+  const rows: string[] = [
+    '\x1B@', // ESC @ init
+    '\x1Ba\x01', // center
+    `${ticket.header || 'HAZUKI POS'}\n`,
+    ...(ticket.subHeader ? [`${ticket.subHeader}\n`] : []),
+    `${line}\n`,
+    '\x1Ba\x00', // left
+    ...(ticket.orderNumber !== undefined ? [`Pedido: #${ticket.orderNumber}\n`] : []),
+    ...(ticket.tableName ? [`Mesa: ${ticket.tableName}\n`] : []),
+    `Fecha: ${ticket.date || new Date().toLocaleString('es-CL')}\n`,
+    `${line}\n`,
+    ...ticket.items.map((it) => {
+      const totalItem = `$${Math.round(it.price * it.quantity).toLocaleString('es-CL')}`;
+      return `${it.quantity}x ${it.name} ${totalItem}\n${it.notes ? `  * ${it.notes}\n` : ''}`;
+    }),
+    `${line}\n`,
+    `TOTAL: $${Math.round(ticket.total).toLocaleString('es-CL')}\n`,
+    ...(ticket.footer ? [`${line}\n${ticket.footer}\n`] : []),
+    '\n\n\n\x1DV\x42\x00', // partial cut
+  ];
+
+  const text = rows
+    .join('')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+
+  return new TextEncoder().encode(text);
+}
+
+async function printViaBluetooth(ticket: PrintableTicket, paperWidth: 58 | 80): Promise<void> {
+  const nav = navigator as any;
+  if (!nav.bluetooth) {
+    throw new Error('Bluetooth no disponible en este navegador. Usa Android Chrome o la app Capacitor.');
+  }
+
+  const device = await nav.bluetooth.requestDevice({
+    acceptAllDevices: true,
+    optionalServices: ['000018f0-0000-1000-8000-00805f9b34fb']
+  });
+
+  const server = await device.gatt.connect();
+  const service = await server.getPrimaryService('000018f0-0000-1000-8000-00805f9b34fb');
+  const characteristic = await service.getCharacteristic('00002af1-0000-1000-8000-00805f9b34fb');
+
+  const bytes = buildPlainEscPosBytes(ticket, paperWidth);
+  const chunkSize = 100;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    await characteristic.writeValue(bytes.slice(i, i + chunkSize));
+  }
+}
+
+function printViaSystemDialog(ticket: PrintableTicket, paperWidth: 58 | 80): void {
+  const widthMm = paperWidth === 58 ? '58mm' : '80mm';
+  const printWindow = window.open('', '_blank', 'width=360,height=600');
+  if (!printWindow) {
+    window.print();
+    return;
+  }
+
+  const itemsHtml = ticket.items
+    .map(
+      (item) => `
+      <div class="row">
+        <span>${item.quantity}x ${item.name}</span>
+        <span>$${Math.round(item.price * item.quantity).toLocaleString('es-CL')}</span>
+      </div>
+      ${item.notes ? `<div class="note">* ${item.notes}</div>` : ''}`
+    )
+    .join('');
+
+  printWindow.document.write(`<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <style>
+    @page { size: ${widthMm} auto; margin: 0; }
+    body { font-family: monospace; width: ${widthMm}; margin: 0; padding: 6px; font-size: 12px; color: #000; }
+    .center { text-align: center; }
+    .bold { font-weight: bold; }
+    .divider { border-top: 1px dashed #000; margin: 6px 0; }
+    .row { display: flex; justify-content: space-between; gap: 8px; }
+    .note { font-size: 10px; padding-left: 8px; }
+  </style>
+</head>
+<body>
+  <div class="center bold">${ticket.header || 'HAZUKI POS'}</div>
+  ${ticket.subHeader ? `<div class="center">${ticket.subHeader}</div>` : ''}
+  <div class="divider"></div>
+  ${ticket.orderNumber !== undefined ? `<div class="bold">Pedido: #${ticket.orderNumber}</div>` : ''}
+  ${ticket.tableName ? `<div>Mesa: ${ticket.tableName}</div>` : ''}
+  <div>Fecha: ${ticket.date || new Date().toLocaleString('es-CL')}</div>
+  <div class="divider"></div>
+  ${itemsHtml}
+  <div class="divider"></div>
+  <div class="row bold"><span>TOTAL</span><span>$${Math.round(ticket.total).toLocaleString('es-CL')}</span></div>
+  ${ticket.footer ? `<div class="divider"></div><div class="center">${ticket.footer}</div>` : ''}
+  <script>window.onload = function() { window.print(); window.close(); };</script>
+</body>
+</html>`);
+  printWindow.document.close();
+}
+
+export async function printTicket(ticket: PrintableTicket, customConfig?: PrinterConfig): Promise<void> {
+  const config = customConfig || getSavedPrinterConfig();
+
+  if (config.type === 'network' && config.host) {
+    await api.post('/printers/print-ticket', {
+      ...ticket,
+      host: config.host,
+      port: config.port || 9100,
+      paperWidth: config.paperWidth,
+      openDrawer: config.openDrawer ?? false,
+    });
+    return;
+  }
+
+  if (config.type === 'bluetooth') {
+    await printViaBluetooth(ticket, config.paperWidth);
+    return;
+  }
+
+  printViaSystemDialog(ticket, config.paperWidth);
+}

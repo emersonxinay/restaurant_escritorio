@@ -1,0 +1,25 @@
+{
+  "name": "Hazuki POS - Restaurante",
+  "short_name": "Hazuki POS",
+  "description": "Sistema POS y gestión de pedidos para Hazuki Restaurante",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#ffffff",
+  "theme_color": "#f08c33",
+  "icons": [
+    {
+      "src": "/img/logohazukifavicon.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/img/logonavhazuki.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

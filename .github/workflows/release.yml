@@ -15,12 +15,18 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        platform: [macos-latest, windows-latest]
+        platform: [macos-latest, windows-latest, ubuntu-latest]
     runs-on: ${{ matrix.platform }}
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Install Linux System Dependencies
+        if: matrix.platform == 'ubuntu-latest'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf build-essential curl wget file libxdo-dev libssl-dev
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -71,6 +77,15 @@ jobs:
           curl -LO https://nodejs.org/dist/v20.11.1/node-v20.11.1-win-x64.zip
           unzip node-v20.11.1-win-x64.zip
           cp node-v20.11.1-win-x64/node.exe frontend/src-tauri/binaries/node-x86_64-pc-windows-msvc.exe
+
+      - name: Prepare Node Sidecar Binaries (Linux)
+        if: matrix.platform == 'ubuntu-latest'
+        run: |
+          mkdir -p frontend/src-tauri/binaries
+          curl -LO https://nodejs.org/dist/v20.11.1/node-v20.11.1-linux-x64.tar.gz
+          tar -xzf node-v20.11.1-linux-x64.tar.gz
+          cp node-v20.11.1-linux-x64/bin/node frontend/src-tauri/binaries/node-x86_64-unknown-linux-gnu
+          chmod +x frontend/src-tauri/binaries/node-x86_64-unknown-linux-gnu
 
       - name: Build Tauri App
         uses: tauri-apps/tauri-action@v0
