@@ -762,6 +762,50 @@ export default function WaiterDashboard() {
           }}
         />
       )}
+      {/* Mobile Bottom Navigation Bar for 1-thumb waiter operation */}
+      <nav className="sm:hidden fixed bottom-0 left-0 right-0 z-40 bg-white border-t border-gray-200 shadow-lg grid grid-cols-4">
+        <button
+          type="button"
+          onClick={() => setActiveTab('tables')}
+          className={`flex flex-col items-center justify-center py-2.5 text-xs font-bold ${
+            activeTab === 'tables' ? 'text-orange-600 bg-orange-50' : 'text-gray-600'
+          }`}
+        >
+          <span>Mesas</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('approve')}
+          className={`relative flex flex-col items-center justify-center py-2.5 text-xs font-bold ${
+            activeTab === 'approve' ? 'text-orange-600 bg-orange-50' : 'text-gray-600'
+          }`}
+        >
+          <span>Aprobar</span>
+          {ordersToApprove.length > 0 && (
+            <span className="absolute top-1 right-3 rounded-full bg-red-600 px-1.5 text-[10px] font-black text-white">
+              {ordersToApprove.length}
+            </span>
+          )}
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('tracker')}
+          className={`flex flex-col items-center justify-center py-2.5 text-xs font-bold ${
+            activeTab === 'tracker' ? 'text-orange-600 bg-orange-50' : 'text-gray-600'
+          }`}
+        >
+          <span>Pedidos</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('stats')}
+          className={`flex flex-col items-center justify-center py-2.5 text-xs font-bold ${
+            activeTab === 'stats' ? 'text-orange-600 bg-orange-50' : 'text-gray-600'
+          }`}
+        >
+          <span>Resumen</span>
+        </button>
+      </nav>
     </MainLayout>
   );
 }

@@ -1,5 +1,5 @@
 import { Router, Response } from 'express';
-import { Category, Product, Discount, Reservation, User, AuditLog } from '../models';
+import { Category, Product, Discount, Reservation, User, AuditLog, Station } from '../models';
 import { authenticateToken, requireAdmin, AuthRequest } from '../middleware/auth';
 import { upload } from '../middleware/upload';
 import { getImageUrl } from '../utils/imageProcessor';
@@ -113,21 +113,23 @@ router.put('/users/:id', authenticateToken, requireAdmin, async (req: AuthReques
       return;
     }
 
+    const cleanUsername = username ? String(username).trim() : undefined;
+
     // Check if new username is taken
-    if (username && username !== user.username) {
-      const existingUser = await User.findOne({ where: { username } });
+    if (cleanUsername && cleanUsername !== user.username) {
+      const existingUser = await User.findOne({ where: { username: cleanUsername } });
       if (existingUser) {
         res.status(409).json({ message: 'Username already taken' });
         return;
       }
-      user.username = username;
+      user.username = cleanUsername;
     }
 
-    if (password) {
+    if (typeof password === 'string' && password.length > 0) {
       await user.setPassword(password);
     }
     
-    if (email !== undefined) user.email = email || null;
+    if (email !== undefined) user.email = email ? String(email).trim() : null;
     if (name !== undefined) user.name = name || null;
     if (role) {
       user.role = role;
@@ -634,6 +636,109 @@ router.get('/audit-logs', authenticateToken, requireAdmin, async (req: AuthReque
     res.json({ logs });
   } catch (error: any) {
     res.status(500).json({ message: error.message });
+  }
+});
+
+// POST /api/admin/products/import-excel
+router.post('/products/import-excel', authenticateToken, requireAdmin, async (req: AuthRequest, res: Response) => {
+  try {
+    const { items } = req.body;
+    if (!Array.isArray(items) || items.length === 0) {
+      res.status(400).json({ message: 'No se encontraron productos en el archivo Excel' });
+      return;
+    }
+
+    let created = 0;
+    let updated = 0;
+    let categoriesCreated = 0;
+    let stationsCreated = 0;
+
+    const existingCategories = await Category.findAll();
+    const categoryMap = new Map<string, any>(
+      existingCategories.map((c: any) => [String(c.name).trim().toLowerCase(), c])
+    );
+
+    const existingStations = await Station.findAll();
+    const stationMap = new Map<string, any>(
+      existingStations.map((s: any) => [String(s.name).trim().toLowerCase(), s])
+    );
+
+    for (const raw of items) {
+      const name = String(raw.nombre || raw.name || raw.Producto || '').trim();
+      const categoryName = String(raw.categoria || raw.category || raw.Categoria || 'General').trim();
+      const priceNum = Number(String(raw.precio ?? raw.price ?? raw.Precio ?? 0).replace(/[^0-9.-]/g, ''));
+
+      if (!name || Number.isNaN(priceNum)) continue;
+
+      // Auto-create category if missing
+      const catKey = categoryName.toLowerCase();
+      let category = categoryMap.get(catKey);
+      if (!category) {
+        category = await Category.create({
+          name: categoryName,
+          order: categoryMap.size + 1
+        } as any);
+        categoryMap.set(catKey, category);
+        categoriesCreated++;
+      }
+
+      // Auto-create station (Cocina, Barra, Sushi, etc.) if provided and missing
+      let stationId: number | null = null;
+      const stationName = String(raw.estacion || raw.station || raw.Estacion || '').trim();
+      if (stationName) {
+        const stKey = stationName.toLowerCase();
+        let station = stationMap.get(stKey);
+        if (!station) {
+          station = await Station.create({
+            name: stationName,
+            description: `Estación ${stationName}`
+          });
+          stationMap.set(stKey, station);
+          stationsCreated++;
+        }
+        stationId = station.id;
+      }
+
+      const description = String(raw.descripcion || raw.description || raw.Descripcion || '').trim();
+      const rawAvail = raw.disponible ?? raw.available ?? raw.Disponible ?? true;
+      const isAvailable =
+        typeof rawAvail === 'boolean'
+          ? rawAvail
+          : !['no', 'false', '0', 'inactivo'].includes(String(rawAvail).trim().toLowerCase());
+
+      const existingProduct = await Product.findOne({
+        where: { name, category_id: category.id }
+      });
+
+      if (existingProduct) {
+        existingProduct.price = priceNum;
+        if (description) existingProduct.description = description;
+        if (stationId !== null) (existingProduct as any).station_id = stationId;
+        (existingProduct as any).is_available = isAvailable;
+        await existingProduct.save();
+        updated++;
+      } else {
+        await Product.create({
+          name,
+          category_id: category.id,
+          price: priceNum,
+          description,
+          station_id: stationId,
+          is_available: isAvailable
+        } as any);
+        created++;
+      }
+    }
+
+    res.json({
+      message: 'Importación completada correctamente',
+      created,
+      updated,
+      categoriesCreated,
+      stationsCreated
+    });
+  } catch (error: any) {
+    res.status(500).json({ message: error.message || 'Error importando productos desde Excel' });
   }
 });
 

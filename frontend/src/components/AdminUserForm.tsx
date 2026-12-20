@@ -104,6 +104,9 @@ export default function AdminUserForm({ onSave, onCancel, initialData }: AdminUs
             <input
               type="text"
               required
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
               value={formData.username}
               onChange={(e) => setFormData({ ...formData, username: e.target.value })}
               className="w-full px-3 py-2 border rounded-lg focus:outline-none focus:border-orange-500"

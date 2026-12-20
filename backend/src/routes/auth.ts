@@ -1,6 +1,6 @@
 import { Router, Response } from 'express';
 import jwt from 'jsonwebtoken';
-import { Op } from 'sequelize';
+import { Op, fn, col, where } from 'sequelize';
 import { User } from '../models';
 import { authenticateToken, AuthRequest } from '../middleware/auth';
 
@@ -68,12 +68,14 @@ router.post('/login', async (req: any, res: Response) => {
       return;
     }
 
-    // Buscar usuario por username o email
+    const normalizedLogin = String(username).trim().toLowerCase();
+
+    // Buscar usuario por username o email (insensible a mayúsculas y espacios)
     const user = await User.findOne({ 
       where: { 
         [Op.or]: [
-          { username: username },
-          { email: username }
+          where(fn('LOWER', col('username')), normalizedLogin),
+          where(fn('LOWER', col('email')), normalizedLogin)
         ]
       } 
     });

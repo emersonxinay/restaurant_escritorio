@@ -2,6 +2,7 @@ import { useEffect, useState, useMemo } from 'react';
 import { Product, productsAPI, Category, categoriesAPI, Station, stationsAPI } from '../services/adminService';
 import AdminProductForm from './AdminProductForm';
 import ProductImageThumbnail from './ProductImageThumbnail';
+import ExcelMenuImporter from './ExcelMenuImporter';
 import { Icon, Icons } from '../utils/icons';
 
 export default function AdminProductList() {
@@ -108,19 +109,22 @@ export default function AdminProductList() {
   return (
     <div>
       <div className="bg-white rounded-lg shadow-md p-6 mb-6">
-        <div className="flex justify-between items-center mb-6">
-          <h1 className="text-3xl font-bold text-orange-600">Gestión de Productos</h1>
+        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
+          <h1 className="text-2xl sm:text-3xl font-bold text-orange-600">Gestión de Productos</h1>
           {!showForm && (
-            <button
-              onClick={() => {
-                setEditingProduct(null);
-                setShowForm(true);
-              }}
-              className="flex items-center gap-2 bg-green-600 hover:bg-green-700 text-white font-bold px-6 py-3 rounded-lg transition shadow-lg"
-            >
-              <Icon icon={Icons.add} size="sm" />
-              + Nuevo Producto
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <ExcelMenuImporter onImported={fetchData} />
+              <button
+                onClick={() => {
+                  setEditingProduct(null);
+                  setShowForm(true);
+                }}
+                className="flex items-center gap-2 bg-green-600 hover:bg-green-700 text-white font-bold px-4 py-2.5 text-sm rounded-lg transition shadow"
+              >
+                <Icon icon={Icons.add} size="sm" />
+                Nuevo Producto
+              </button>
+            </div>
           )}
         </div>
 

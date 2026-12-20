@@ -13,6 +13,7 @@ import AdminTablesList from '../components/AdminTablesList';
 import AdminUsersList from '../components/AdminUsersList';
 import AdminAuditLogs from '../components/AdminAuditLogs';
 import AnalyticsDashboard from '../components/AnalyticsDashboard';
+import AdminPrintersConfig from '../components/AdminPrintersConfig';
 import AdminReports from './AdminReports';
 import { Icon, Icons } from '../utils/icons';
 
@@ -161,6 +162,10 @@ export default function Admin() {
             <Icon icon={Icons.list} size="sm" />
             Finanzas
           </Link>
+          <Link to="/admin/printers" className={tabClasses('printers')}>
+            <Icon icon={Icons.cog} size="sm" />
+            Impresoras
+          </Link>
           <Link to="/admin/audit-logs" className={tabClasses('audit-logs')}>
             <Icon icon={Icons.menu} size="sm" />
             Logs
@@ -180,6 +185,7 @@ export default function Admin() {
         <Route path="tables" element={<AdminTablesList />} />
         <Route path="users" element={<AdminUsersList />} />
         <Route path="reports" element={<AdminReports />} />
+        <Route path="printers" element={<AdminPrintersConfig />} />
         <Route path="audit-logs" element={<AdminAuditLogs />} />
       </Routes>
     </MainLayout>

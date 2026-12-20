@@ -19,14 +19,24 @@ export default function Login() {
     setLoading(true);
 
     try {
-      const response = await api.post('/auth/login', { username, password });
+      const response = await api.post('/auth/login', { username: username.trim(), password });
       const { token, user } = response.data;
 
       login(user, token);
       localStorage.setItem('authToken', token);
       localStorage.setItem('user', JSON.stringify(user));
 
-      navigate(user.is_admin ? '/admin' : '/menu');
+      if (user.role === 'admin') {
+        navigate('/admin');
+      } else if (user.role === 'cashier') {
+        navigate('/cashier');
+      } else if (user.role === 'waiter') {
+        navigate('/waiter');
+      } else if (user.role === 'kitchen' || user.role === 'bar') {
+        navigate('/kds');
+      } else {
+        navigate('/menu');
+      }
     } catch (err: any) {
       setError(err.response?.data?.message || 'Error al iniciar sesión');
     } finally {
@@ -62,6 +72,9 @@ export default function Login() {
                 type="text"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
                 className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:border-orange-600"
                 placeholder="Tu nombre de usuario o email"
                 required

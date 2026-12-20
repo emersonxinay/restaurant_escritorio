@@ -1,0 +1,13 @@
+*.sqlite
+*.sqlite-*
+*.db
+*.log
+backups/
+uploads/
+target/
+../../database.sqlite
+../../database.sqlite-*
+../../backend/database.sqlite
+../../backend/database.sqlite-*
+../../backend/uploads/
+../../backend/backups/

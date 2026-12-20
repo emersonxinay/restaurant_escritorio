@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
-import { cashierAPI, CashierReport, CashMovement } from '../services/cashierService';
+import * as XLSX from 'xlsx';
+import { cashierAPI, CashierReport } from '../services/cashierService';
+import { printTicket } from '../services/printer';
 
 interface CashRegisterControlProps {
   report: CashierReport;
@@ -95,6 +97,65 @@ export const CashRegisterControl: React.FC<CashRegisterControlProps> = ({ report
 
   const expectedCash = opening + (report.by_method?.cash || 0) + totalIncomes - totalExpenses;
 
+  const handleExportCloseExcel = () => {
+    const summaryRows = [
+      { Concepto: 'Fecha', Monto: report.date },
+      { Concepto: 'Estado', Monto: report.is_closed ? 'Cerrada' : 'Abierta' },
+      { Concepto: 'Fondo Inicial', Monto: opening },
+      { Concepto: 'Ventas Efectivo', Monto: report.by_method?.cash || 0 },
+      { Concepto: 'Ventas Tarjeta', Monto: report.by_method?.card || 0 },
+      { Concepto: 'Ventas Transferencia', Monto: report.by_method?.transfer || 0 },
+      { Concepto: 'Ingresos Extra', Monto: totalIncomes },
+      { Concepto: 'Gastos / Retiros', Monto: -totalExpenses },
+      { Concepto: 'Efectivo Esperado en Caja', Monto: expectedCash },
+      ...(report.is_closed
+        ? [
+            { Concepto: 'Efectivo Contado', Monto: Number(report.daily_close?.counted_cash || 0) },
+            { Concepto: 'Diferencia (Arqueo)', Monto: Number(report.daily_close?.counted_cash || 0) - expectedCash },
+          ]
+        : []),
+    ];
+
+    const wb = XLSX.utils.book_new();
+    const ws = XLSX.utils.json_to_sheet(summaryRows);
+    ws['!cols'] = [{ wch: 28 }, { wch: 16 }];
+    XLSX.utils.book_append_sheet(wb, ws, 'CierreCaja');
+
+    if (report.movements && report.movements.length > 0) {
+      const wsMov = XLSX.utils.json_to_sheet(
+        report.movements.map((m) => ({
+          Tipo: m.type === 'income' ? 'Ingreso' : 'Gasto/Retiro',
+          Monto: Number(m.amount),
+          Observacion: m.observation,
+        }))
+      );
+      XLSX.utils.book_append_sheet(wb, wsMov, 'Movimientos');
+    }
+
+    XLSX.writeFile(wb, `cierre_caja_${report.date}.xlsx`);
+  };
+
+  const handlePrintCloseTicket = async () => {
+    try {
+      await printTicket({
+        header: 'HAZUKI POS',
+        subHeader: `CIERRE DE CAJA (${report.date})`,
+        items: [
+          { name: 'Fondo Inicial', quantity: 1, price: opening },
+          { name: 'Ventas Efectivo', quantity: 1, price: report.by_method?.cash || 0 },
+          { name: 'Ventas Tarjeta', quantity: 1, price: report.by_method?.card || 0 },
+          { name: 'Ventas Transferencia', quantity: 1, price: report.by_method?.transfer || 0 },
+          { name: 'Ingresos Extra', quantity: 1, price: totalIncomes },
+          { name: 'Gastos / Retiros', quantity: 1, price: -totalExpenses },
+        ],
+        total: expectedCash,
+        footer: report.is_closed ? 'TURNO CERRADO' : 'CORTE PARCIAL (X)',
+      });
+    } catch (err: any) {
+      alert(err?.message || 'Error al imprimir ticket de cierre');
+    }
+  };
+
   if (isUnopened) {
     return (
       <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-12 text-center max-w-lg mx-auto mt-10">
@@ -144,7 +205,21 @@ export const CashRegisterControl: React.FC<CashRegisterControlProps> = ({ report
             <span className="inline-flex items-center gap-1 mt-2 px-3 py-1 rounded-full text-sm font-bold bg-green-100 text-green-700">Caja Abierta en Curso</span>
           )}
         </div>
-        <div className="flex gap-3">
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={handleExportCloseExcel}
+            className="px-3 py-2 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 rounded-xl font-bold text-sm transition-colors"
+          >
+            Exportar Excel
+          </button>
+          <button
+            type="button"
+            onClick={handlePrintCloseTicket}
+            className="px-3 py-2 bg-gray-100 text-gray-800 hover:bg-gray-200 rounded-xl font-bold text-sm transition-colors"
+          >
+            Imprimir Cierre
+          </button>
           {!report.is_closed && (
             <>
               <button onClick={() => { setMovementForm({...movementForm, type: 'expense'}); setShowMovementModal(true); }} className="px-4 py-2 bg-red-50 text-red-700 hover:bg-red-100 rounded-xl font-bold transition-colors">

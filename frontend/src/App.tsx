@@ -20,6 +20,7 @@ import CashierDashboard from './pages/CashierDashboard';
 import WaiterDashboard from './pages/WaiterDashboard';
 import KDS from './pages/KDS';
 import AdminReports from './pages/AdminReports';
+import MobileConnectQR from './components/MobileConnectQR';
 
 // Protected Route Component
 const ProtectedRoute = ({ children, requireRole }: { children: React.ReactNode; requireRole?: string[] }) => {
@@ -37,9 +38,6 @@ const ProtectedRoute = ({ children, requireRole }: { children: React.ReactNode; 
 };
 
 import { useEffect, useState } from 'react';
-import { Command } from '@tauri-apps/plugin-shell';
-import { resolveResource, appDataDir, join } from '@tauri-apps/api/path';
-import { mkdir, copyFile, exists, stat } from '@tauri-apps/plugin-fs';
 
 function App() {
   const [isBackendStarted, setIsBackendStarted] = useState(false);
@@ -49,6 +47,10 @@ function App() {
     // Attempt to start the Node.js sidecar backend when Tauri starts
     const startBackend = async () => {
       try {
+        const { Command } = await import('@tauri-apps/plugin-shell');
+        const { resolveResource, appDataDir, join } = await import('@tauri-apps/api/path');
+        const { mkdir, copyFile, exists, stat } = await import('@tauri-apps/plugin-fs');
+
         const bundlePath = await resolveResource('_up_/_up_/backend/dist/backend-bundle.cjs');
         
         const appDataPath = await appDataDir();
@@ -91,8 +93,19 @@ function App() {
           return;
         }
         
+        // Compute absolute paths for backend resources
+        const publicDir = await resolveResource('_up_/_up_/backend/public');
+        const uploadsDir = await join(appDataPath, 'uploads');
+        
+        // Ensure uploads directory exists
+        try { 
+          await mkdir(uploadsDir, { recursive: true }); 
+        } catch (e: any) {
+          console.error("Failed to create uploads directory:", e);
+        }
+
         const command = Command.sidecar('binaries/node', [bundlePath], {
-          env: { DB_STORAGE: dbPath, PORT: '14234' }
+          env: { DB_STORAGE: dbPath, PORT: '14234', PUBLIC_DIR: publicDir, UPLOAD_DIR: uploadsDir }
         });
         const child = await command.spawn();
         console.log('Backend sidecar spawned with PID:', child.pid);
@@ -101,7 +114,7 @@ function App() {
         command.stderr.on('data', line => console.error(`Backend Error: ${line}`));
         
         // Wait for the backend to be fully initialized and listening
-        let retries = 20;
+        let retries = 60;
         let isHealthy = false;
         while (retries > 0) {
           try {
@@ -213,6 +226,7 @@ function App() {
         {/* 404 - Not Found */}
         <Route path="*" element={<NotFound />} />
       </Routes>
+      <MobileConnectQR />
     </Router>
   );
 }
