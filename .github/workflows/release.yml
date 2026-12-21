@@ -71,12 +71,12 @@ jobs:
 
       - name: Prepare Node Sidecar Binaries (Windows)
         if: matrix.platform == 'windows-latest'
-        shell: bash
+        shell: pwsh
         run: |
-          mkdir -p frontend/src-tauri/binaries
-          curl -LO https://nodejs.org/dist/v20.11.1/node-v20.11.1-win-x64.zip
-          unzip node-v20.11.1-win-x64.zip
-          cp node-v20.11.1-win-x64/node.exe frontend/src-tauri/binaries/node-x86_64-pc-windows-msvc.exe
+          New-Item -ItemType Directory -Force -Path frontend/src-tauri/binaries | Out-Null
+          Invoke-WebRequest -Uri "https://nodejs.org/dist/v20.11.1/node-v20.11.1-win-x64.zip" -OutFile "node-win-x64.zip"
+          Expand-Archive -Path "node-win-x64.zip" -DestinationPath "." -Force
+          Copy-Item "node-v20.11.1-win-x64/node.exe" "frontend/src-tauri/binaries/node-x86_64-pc-windows-msvc.exe" -Force
 
       - name: Prepare Node Sidecar Binaries (Linux)
         if: matrix.platform == 'ubuntu-latest'
