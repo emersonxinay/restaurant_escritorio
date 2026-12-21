@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "Hazuki POS",
-  "version": "0.1.0",
+  "version": "1.1.0",
   "identifier": "com.hazukipos.pos",
   "build": {
     "frontendDist": "../dist",
@@ -37,13 +37,29 @@
       "icons/icon.ico"
     ],
     "resources": [
-      "../../backend/**/*", "../../database.sqlite"
+      "../../backend/**/*",
+      "../../database.sqlite"
     ],
     "externalBin": [
       "binaries/node"
     ],
     "android": {
       "debugApplicationIdSuffix": ".debug"
+    },
+    "windows": {
+      "nsis": {
+        "languages": [
+          "Spanish"
+        ],
+        "displayLanguageSelector": false,
+        "installerIcon": "icons/icon.ico",
+        "headerImage": "icons/nsis-header.bmp",
+        "sidebarImage": "icons/nsis-sidebar.bmp",
+        "uninstallerIcon": "icons/icon.ico"
+      },
+      "wix": {
+        "language": "es-ES"
+      }
     }
   }
 }
