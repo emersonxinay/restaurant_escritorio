@@ -9,6 +9,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAudioNotification } from '../hooks/useAudioNotification';
 import { useOrderStore } from '../stores/orderStore';
 import { WaiterPaymentModal } from '../components/WaiterPaymentModal';
+import CashierPOS from '../components/CashierPOS';
 
 interface Table {
   id: number;
@@ -39,6 +40,7 @@ export default function WaiterDashboard() {
   const prevApproveCountRef = { current: 0 };
   const [selectedOrder, setSelectedOrder] = useState<any>(null);
   const [showPaymentModal, setShowPaymentModal] = useState(false);
+  const [posModalTableId, setPosModalTableId] = useState<number | null>(null);
 
   // Derived state
   const allOrders = globalOrders;
@@ -79,7 +81,7 @@ export default function WaiterDashboard() {
   const handleOpenTable = (tableId: number) => {
     clearCart();
     setTableId(tableId);
-    navigate('/menu');
+    setPosModalTableId(tableId);
   };
 
   const handleDeliverOrder = async (orderId: number) => {
@@ -711,12 +713,12 @@ export default function WaiterDashboard() {
                     <span className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full ${
                       undeliveredCount === 0 ? 'bg-green-100 text-green-700' : 'bg-amber-100 text-amber-800'
                     }`}>
-                      {undeliveredCount === 0 ? '✓ Todo entregado' : `⏳ Faltan ${undeliveredCount} por entregar`}
+                      {undeliveredCount === 0 ? 'Todo entregado' : `Faltan ${undeliveredCount} por entregar`}
                     </span>
                     <span className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full ${
                       isPaid ? 'bg-emerald-100 text-emerald-700' : paidAmount > 0 ? 'bg-blue-100 text-blue-700' : 'bg-red-100 text-red-700'
                     }`}>
-                      {isPaid ? '✓ Pagado' : paidAmount > 0 ? `Parcial · Falta $${balanceDue.toLocaleString('es-CL')}` : `Pendiente $${balanceDue.toLocaleString('es-CL')}`}
+                      {isPaid ? 'Pagado' : paidAmount > 0 ? `Parcial · Falta $${balanceDue.toLocaleString('es-CL')}` : `Pendiente $${balanceDue.toLocaleString('es-CL')}`}
                     </span>
                   </div>
                 </div>
@@ -745,8 +747,23 @@ export default function WaiterDashboard() {
                           Estado: <span className={`font-semibold ${
                             item.status === 'delivered' ? 'text-green-600' :
                             item.status === 'ready' ? 'text-blue-600' :
+                            item.status === 'rejected' ? 'text-red-600' :
                             'text-orange-500'
-                          }`}>{item.status.toUpperCase()}</span>
+                          }`}>
+                            {item.status === 'pending'
+                              ? 'Pendiente'
+                              : item.status === 'accepted'
+                                ? 'Recibido'
+                                : item.status === 'preparing'
+                                  ? 'En preparación'
+                                  : item.status === 'ready'
+                                    ? 'Listo para retirar'
+                                    : item.status === 'delivered'
+                                      ? 'Entregado'
+                                      : item.status === 'rejected'
+                                        ? 'Rechazado'
+                                        : item.status}
+                          </span>
                         </p>
                       </div>
                       <div className="font-bold text-sm text-gray-900">
@@ -808,7 +825,7 @@ export default function WaiterDashboard() {
                     onClick={() => handleDeliverOrder(selectedOrder.id)}
                     className="min-h-[46px] bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2.5 px-3 rounded-xl text-sm transition shadow"
                   >
-                    ✓ Finalizar Mesa
+                    Finalizar Mesa
                   </button>
                 )}
 
@@ -823,6 +840,37 @@ export default function WaiterDashboard() {
           </div>
         );
       })()}
+
+      {posModalTableId && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[110] flex items-center justify-center p-2 sm:p-4">
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-6xl max-h-[94vh] flex flex-col overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-gray-200 flex items-center justify-between bg-gray-50">
+              <div>
+                <h2 className="text-lg font-black text-gray-900">Tomar Pedido · Mesa {posModalTableId}</h2>
+                <p className="text-xs text-gray-500">Agrega platos, cobra o envía directo a Cocina/Barra sin salir del Mapa de Mesas.</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setPosModalTableId(null);
+                  fetchData();
+                }}
+                className="px-3.5 py-1.5 rounded-lg bg-gray-200 hover:bg-gray-300 text-gray-800 font-bold text-sm transition"
+              >
+                Cerrar
+              </button>
+            </div>
+            <div className="p-3 sm:p-4 overflow-y-auto flex-1">
+              <CashierPOS
+                initialTableId={posModalTableId}
+                onOrderCompleted={() => {
+                  fetchData();
+                }}
+              />
+            </div>
+          </div>
+        </div>
+      )}
 
       {showPaymentModal && selectedOrder && (
         <WaiterPaymentModal

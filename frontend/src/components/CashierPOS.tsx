@@ -1,30 +1,91 @@
 import { useState, useEffect, useMemo } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import api from '../lib/api';
 import { Icon, Icons } from '../utils/icons';
 import DeliveryMap from './DeliveryMap';
 import { cashierAPI } from '../services/cashierService';
+import { printTicket, getSavedPrinterConfig } from '../services/printer';
 
-export default function CashierPOS() {
+interface CashierPOSProps {
+  initialTableId?: number | null;
+  onOrderCompleted?: () => void;
+}
+
+export default function CashierPOS({ initialTableId, onOrderCompleted }: CashierPOSProps = {}) {
+  const [searchParams] = useSearchParams();
+  const tableFromUrl = initialTableId || Number(searchParams.get('table')) || null;
+
   const [categories, setCategories] = useState<any[]>([]);
   const [products, setProducts] = useState<any[]>([]);
+  const [tables, setTables] = useState<any[]>([]);
+  const [selectedTableId, setSelectedTableId] = useState<number | null>(tableFromUrl);
   const [selectedCategory, setSelectedCategory] = useState<number | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   
-  const [cart, setCart] = useState<any[]>([]);
+  const loadDraft = () => {
+    try {
+      const raw = localStorage.getItem('hazuki_cashier_draft');
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  };
+  const initialDraft = useMemo(() => loadDraft(), []);
+
+  const [cart, setCart] = useState<any[]>(() => initialDraft?.cart || []);
   
-  const [customerName, setCustomerName] = useState('');
-  const [customerPhone, setCustomerPhone] = useState('');
-  const [deliveryType, setDeliveryType] = useState('pickup');
-  const [deliveryAddress, setDeliveryAddress] = useState('');
+  const [customerName, setCustomerName] = useState<string>(() => initialDraft?.customerName || '');
+  const [customerPhone, setCustomerPhone] = useState<string>(() => initialDraft?.customerPhone || '');
+  const [deliveryType, setDeliveryType] = useState<string>(() => (tableFromUrl ? 'dine_in' : initialDraft?.deliveryType || 'pickup'));
+
+  useEffect(() => {
+    if (tableFromUrl) {
+      setDeliveryType('dine_in');
+      setSelectedTableId(tableFromUrl);
+    }
+  }, [tableFromUrl]);
+  const [deliveryAddress, setDeliveryAddress] = useState(() => {
+    try {
+      const raw = localStorage.getItem('hazuki_restaurant_origin');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed?.address) return parsed.address;
+      }
+    } catch {
+      // ignore
+    }
+    return 'Av. Quilín 6957, Peñalolén, Santiago';
+  });
   const [deliveryFee, setDeliveryFee] = useState<number>(0);
   const [deliveryLat, setDeliveryLat] = useState<number | undefined>(undefined);
   const [deliveryLng, setDeliveryLng] = useState<number | undefined>(undefined);
-  const [deliveryStreetNumber, setDeliveryStreetNumber] = useState('');
+  const [deliveryStreetNumber, setDeliveryStreetNumber] = useState(() => {
+    try {
+      const raw = localStorage.getItem('hazuki_restaurant_origin');
+      const addr = raw ? JSON.parse(raw)?.address : 'Av. Quilín 6957, Peñalolén, Santiago';
+      const match = String(addr || '').match(/\b\d{1,6}\b/);
+      return match ? match[0] : '';
+    } catch {
+      return '6957';
+    }
+  });
   const [deliveryPropertyType, setDeliveryPropertyType] = useState('house');
   const [deliveryApartmentNumber, setDeliveryApartmentNumber] = useState('');
   const [deliveryReferences, setDeliveryReferences] = useState('');
   const [isDeliveryValid, setIsDeliveryValid] = useState(true);
-  const [notes, setNotes] = useState('');
+  const [showDeliveryMapModal, setShowDeliveryMapModal] = useState(false);
+  const [notes, setNotes] = useState<string>(() => initialDraft?.notes || '');
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        'hazuki_cashier_draft',
+        JSON.stringify({ cart, customerName, customerPhone, deliveryType, notes })
+      );
+    } catch {
+      // ignore storage errors
+    }
+  }, [cart, customerName, customerPhone, deliveryType, notes]);
   
   const [customerHistory, setCustomerHistory] = useState<any>(null);
   const [isSearchingCustomer, setIsSearchingCustomer] = useState(false);
@@ -41,6 +102,12 @@ export default function CashierPOS() {
   
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [posToast, setPosToast] = useState<{ type: 'success' | 'warning'; text: string } | null>(null);
+
+  const showToast = (type: 'success' | 'warning', text: string) => {
+    setPosToast({ type, text });
+    setTimeout(() => setPosToast(null), 5000);
+  };
 
   useEffect(() => {
     fetchData();
@@ -50,15 +117,18 @@ export default function CashierPOS() {
   const fetchData = async () => {
     try {
       setLoading(true);
-      const [catsRes, prodsRes] = await Promise.all([
+      const [catsRes, prodsRes, tablesRes] = await Promise.all([
         api.get('/public/categories'),
-        api.get('/public/products')
+        api.get('/public/products'),
+        api.get('/tables').catch(() => ({ data: [] }))
       ]);
       const categoriesData = catsRes.data.categories || catsRes.data || [];
       const productsData = prodsRes.data.products || prodsRes.data || [];
+      const tablesData = tablesRes.data?.tables || tablesRes.data || [];
       
       setCategories(categoriesData);
       setProducts(productsData);
+      setTables(tablesData);
       setSelectedCategory(null); // Mostrar "Todos" por defecto para que el catálogo nunca aparezca vacío
     } catch (err) {
       console.error('Error fetching data:', err);
@@ -119,21 +189,64 @@ export default function CashierPOS() {
 
   const finalTotal = total + computedTip;
 
-  const handleOpenPayment = () => {
+  const handleSendWithoutPayment = async () => {
     if (cart.length === 0) {
-      alert('El carrito está vacío');
+      showToast('warning', 'Agrega al menos 1 producto del catálogo.');
       return;
     }
-    if (!customerName.trim()) {
-      alert('Ingresa el nombre del cliente');
+    if (deliveryType === 'dine_in' && !selectedTableId) {
+      showToast('warning', 'Selecciona una Mesa antes de enviar a Cocina/Barra.');
+      return;
+    }
+    setSubmitting(true);
+    try {
+      const orderData = {
+        customer_name: customerName.trim() || (selectedTableId ? `Mesa ${selectedTableId}` : 'Cliente POS'),
+        customer_phone: customerPhone.trim() || '000000000',
+        delivery_type: deliveryType,
+        table_id: deliveryType === 'dine_in' ? selectedTableId : null,
+        subtotal,
+        total: subtotal,
+        discount_amount: 0,
+        notes: notes.trim() || undefined,
+        items: cart.map((item) => ({
+          product_id: item.id,
+          quantity: item.quantity,
+          price: Number(item.price),
+          notes: item.notes || '',
+        })),
+      };
+      const res = await api.post('/orders', orderData);
+      const newOrder = res.data.order || res.data;
+      localStorage.removeItem('hazuki_cashier_draft');
+      setCart([]);
+      setNotes('');
+      showToast('success', `Pedido ${newOrder.order_number || `#${newOrder.id}`} enviado a Cocina/Barra (pago al final).`);
+      if (onOrderCompleted) onOrderCompleted();
+    } catch (err: any) {
+      showToast('warning', err?.response?.data?.message || 'Error al enviar el pedido a Cocina/Barra.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleOpenPayment = () => {
+    if (cart.length === 0) {
+      showToast('warning', 'El carrito está vacío.');
+      return;
+    }
+    if (deliveryType === 'dine_in' && !selectedTableId) {
+      showToast('warning', 'Selecciona una Mesa antes de continuar.');
       return;
     }
     if (deliveryType === 'delivery' && !deliveryAddress.trim()) {
-      alert('Ingresa la dirección de entrega');
+      showToast('warning', 'Selecciona la dirección de entrega en el mapa.');
       return;
     }
-    // Default 10% tip if it's dine-in or to-go, maybe 0 for now
-    setTipInput('0');
+    if (!customerName.trim()) {
+      setCustomerName(deliveryType === 'dine_in' && selectedTableId ? `Mesa ${selectedTableId}` : 'Cliente POS');
+    }
+    setTipInput(deliveryType === 'dine_in' ? '10' : '0');
     setPaymentMethod('cash');
     setCashReceived('');
     setMixedCash('');
@@ -169,7 +282,10 @@ export default function CashierPOS() {
         }))
       };
 
-      const res = await api.post('/orders', orderData);
+      const res = await api.post('/orders', {
+        ...orderData,
+        table_id: deliveryType === 'dine_in' ? selectedTableId : null,
+      });
       const newOrder = res.data.order || res.data;
       
       if (newOrder && newOrder.id) {
@@ -193,20 +309,43 @@ export default function CashierPOS() {
         // Set status back to confirmed so it goes to KDS
         await api.patch(`/orders/${newOrder.id}/status`, { status: 'confirmed' });
 
-        // Auto-print the ticket for the customer
+        // Auto-print the ticket for the customer using configured Caja printer (Network / Bluetooth / USB)
         try {
-          await cashierAPI.reprintOrder(newOrder.id);
-        } catch (printErr) {
-          console.error("Error al imprimir el ticket", printErr);
-          // We don't block the flow if printing fails
+          await printTicket(
+            {
+              header: 'HAZUKI POS',
+              subHeader: 'COMPROBANTE DE VENTA',
+              orderNumber: newOrder.order_number || newOrder.id,
+              tableName: deliveryType === 'dine_in' ? (selectedTableId ? `Mesa ${selectedTableId}` : 'Mesa') : deliveryType === 'delivery' ? 'Delivery' : 'Retiro / Para Llevar',
+              waiterName: customerName || 'Cliente',
+              items: cart.map((item) => ({
+                name: item.name,
+                quantity: item.quantity,
+                price: Number(item.price),
+                notes: item.notes,
+              })),
+              subtotal,
+              total,
+              footer: 'Gracias por su preferencia',
+            },
+            getSavedPrinterConfig('caja')
+          );
+          showToast('success', `Pedido ${newOrder.order_number || `#${newOrder.id}`} cobrado y enviado a Cocina/Barra.`);
+        } catch (printErr: any) {
+          console.error('Error al imprimir el ticket', printErr);
+          showToast(
+            'warning',
+            `Pedido ${newOrder.order_number || `#${newOrder.id}`} enviado a Cocina/Barra. Impresora: ${printErr?.response?.data?.message || printErr?.message || 'sin conexión'}`
+          );
         }
       }
 
       setShowPaymentModal(false);
-      alert('Pedido y Pago registrados exitosamente. Imprimiendo ticket...');
       
-      // Reset form
+      // Reset form and clear persisted draft
+      localStorage.removeItem('hazuki_cashier_draft');
       setCart([]);
+      if (onOrderCompleted) onOrderCompleted();
       setCustomerName('');
       setCustomerPhone('');
       setDeliveryType('pickup');
@@ -384,11 +523,23 @@ export default function CashierPOS() {
       </div>
 
       {/* Carrito y Formulario */}
-      <div className="w-full md:w-[400px] bg-white rounded-lg shadow-sm border flex flex-col flex-shrink-0">
+      <div className="w-full md:w-[480px] lg:w-[540px] xl:w-[580px] bg-white rounded-lg shadow-sm border flex flex-col flex-shrink-0">
         <div className="p-4 border-b bg-gray-50 flex justify-between items-center">
           <h2 className="font-bold text-lg text-gray-800">Nuevo Pedido</h2>
           <span className="bg-orange-100 text-orange-800 text-xs font-bold px-2 py-1 rounded-full">{cart.length} items</span>
         </div>
+
+        {posToast && (
+          <div
+            className={`mx-4 mt-3 px-3.5 py-2.5 rounded-xl text-xs font-bold border ${
+              posToast.type === 'success'
+                ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                : 'bg-amber-50 text-amber-900 border-amber-300'
+            }`}
+          >
+            {posToast.text}
+          </div>
+        )}
 
         <div className="flex-1 overflow-y-auto p-4">
           {/* Opciones de pedido */}
@@ -420,6 +571,36 @@ export default function CashierPOS() {
               </button>
             </div>
 
+            {deliveryType === 'dine_in' && (
+              <div>
+                <label className="block text-xs font-semibold text-gray-600 mb-1.5">Seleccionar Mesa</label>
+                <div className="grid grid-cols-4 sm:grid-cols-5 gap-1.5">
+                  {tables.map((t) => {
+                    const selected = selectedTableId === t.id;
+                    return (
+                      <button
+                        key={t.id}
+                        type="button"
+                        onClick={() => setSelectedTableId(t.id)}
+                        className={`py-2 px-1 rounded-lg text-xs font-bold border transition ${
+                          selected
+                            ? 'bg-orange-600 text-white border-orange-600 shadow-sm'
+                            : t.status === 'occupied'
+                              ? 'bg-amber-50 text-amber-800 border-amber-300 hover:bg-amber-100'
+                              : 'bg-white text-gray-800 border-gray-200 hover:border-orange-400'
+                        }`}
+                      >
+                        Mesa {t.number}
+                      </button>
+                    );
+                  })}
+                  {tables.length === 0 && (
+                    <span className="col-span-full text-xs text-gray-500">No hay mesas configuradas.</span>
+                  )}
+                </div>
+              </div>
+            )}
+
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-semibold text-gray-600 mb-1">Cliente</label>
@@ -432,12 +613,17 @@ export default function CashierPOS() {
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-gray-600 mb-1">Teléfono</label>
+                <label className="block text-xs font-semibold text-gray-600 mb-1">WhatsApp / Teléfono</label>
                 <div className="flex gap-2">
                   <input 
-                    type="text" 
+                    type="tel"
+                    inputMode="numeric"
+                    maxLength={12}
                     value={customerPhone}
-                    onChange={e => setCustomerPhone(e.target.value)}
+                    onChange={e => {
+                      const cleaned = e.target.value.replace(/(?!^\+)[^\d]/g, '').slice(0, 12);
+                      setCustomerPhone(cleaned);
+                    }}
                     onKeyDown={e => {
                       if (e.key === 'Enter') {
                         if (customerHistory) setShowCustomerHistory(true);
@@ -478,18 +664,60 @@ export default function CashierPOS() {
             </div>
 
             {deliveryType === 'delivery' && (
-              <div className="space-y-3">
-                <div className="border border-orange-200 rounded-lg overflow-hidden bg-white">
-                  <DeliveryMap 
-                    onLocationSelect={(lat, lng, _dist, fee, addr) => {
-                      setDeliveryLat(lat);
-                      setDeliveryLng(lng);
-                      setDeliveryFee(fee);
-                      setDeliveryAddress(addr);
-                    }}
-                    onValidityChange={setIsDeliveryValid}
-                  />
+              <div className="space-y-2.5">
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowDeliveryMapModal(true)}
+                    className="flex-1 min-w-[160px] py-2.5 px-3 rounded-xl bg-orange-600 hover:bg-orange-700 text-white font-bold text-xs sm:text-sm shadow-sm transition"
+                  >
+                    {deliveryAddress ? 'Cambiar Dirección en Mapa' : 'Seleccionar Dirección en Mapa'}
+                  </button>
+                  {deliveryLat && deliveryLng && (
+                    <a
+                      href={`https://www.google.com/maps/dir/?api=1&destination=${deliveryLat},${deliveryLng}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="py-2.5 px-3 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold text-xs sm:text-sm border border-blue-200 transition"
+                      title="Abrir ruta exacta en Google Maps"
+                    >
+                      Google Maps
+                    </a>
+                  )}
                 </div>
+
+                {showDeliveryMapModal && (
+                  <div className="fixed inset-0 z-[120] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+                    <div className="bg-white rounded-2xl shadow-2xl w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden">
+                      <div className="px-5 py-4 border-b border-gray-200 flex items-center justify-between bg-gray-50">
+                        <div>
+                          <h3 className="text-lg font-black text-gray-900">Seleccionar Dirección de Delivery</h3>
+                          <p className="text-xs text-gray-500">Busca la calle o haz clic en el mapa para calcular la tarifa automáticamente.</p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setShowDeliveryMapModal(false)}
+                          className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm transition"
+                        >
+                          Confirmar
+                        </button>
+                      </div>
+                      <div className="p-5 overflow-y-auto">
+                        <DeliveryMap
+                          onLocationSelect={(lat, lng, _dist, fee, addr) => {
+                            setDeliveryLat(lat);
+                            setDeliveryLng(lng);
+                            setDeliveryFee(fee);
+                            setDeliveryAddress(addr);
+                            const numMatch = String(addr || '').match(/\b\d{1,6}\b/);
+                            if (numMatch) setDeliveryStreetNumber(numMatch[0]);
+                          }}
+                          onValidityChange={setIsDeliveryValid}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                )}
                 <div>
                   <label className="block text-xs font-semibold text-gray-600 mb-1">Dirección del Mapa (Solo lectura)</label>
                   <input 
@@ -616,18 +844,47 @@ export default function CashierPOS() {
             </div>
           </div>
           
-          <button
-            onClick={handleOpenPayment}
-            disabled={
-              submitting || 
-              cart.length === 0 || 
-              (deliveryType === 'delivery' && (!isDeliveryValid || !deliveryAddress || !deliveryStreetNumber))
-            }
-            className="w-full bg-green-600 hover:bg-green-700 text-white font-bold py-3 rounded-lg flex items-center justify-center gap-2 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            <Icon icon={Icons.check} className="w-5 h-5" />
-            Cobrar y Enviar a Cocina
-          </button>
+          {deliveryType === 'dine_in' ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={handleSendWithoutPayment}
+                disabled={submitting}
+                className="w-full bg-orange-600 hover:bg-orange-700 text-white font-bold py-3 px-3 rounded-lg flex items-center justify-center gap-2 transition-colors disabled:opacity-50 text-sm"
+              >
+                Enviar a Cocina (Pagar al final)
+              </button>
+              <button
+                type="button"
+                onClick={handleOpenPayment}
+                disabled={submitting}
+                className="w-full bg-green-600 hover:bg-green-700 text-white font-bold py-3 px-3 rounded-lg flex items-center justify-center gap-2 transition-colors disabled:opacity-50 text-sm"
+              >
+                <Icon icon={Icons.check} className="w-4 h-4" />
+                Cobrar Ahora
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                if (cart.length === 0) {
+                  showToast('warning', 'Agrega al menos 1 producto del catálogo antes de cobrar.');
+                  return;
+                }
+                if (deliveryType === 'delivery' && (!deliveryAddress || !isDeliveryValid)) {
+                  showToast('warning', 'Selecciona una dirección válida en el mapa para Delivery.');
+                  return;
+                }
+                handleOpenPayment();
+              }}
+              disabled={submitting}
+              className="w-full bg-green-600 hover:bg-green-700 text-white font-bold py-3 rounded-lg flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
+            >
+              <Icon icon={Icons.check} className="w-5 h-5" />
+              Cobrar y Enviar a Cocina
+            </button>
+          )}
         </div>
       </div>
 

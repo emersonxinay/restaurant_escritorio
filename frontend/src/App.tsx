@@ -201,7 +201,7 @@ function App() {
         <Route
           path="/cashier"
           element={
-            <ProtectedRoute requireRole={['admin', 'cashier']}>
+            <ProtectedRoute requireRole={['admin', 'cashier', 'waiter']}>
               <CashierDashboard />
             </ProtectedRoute>
           }

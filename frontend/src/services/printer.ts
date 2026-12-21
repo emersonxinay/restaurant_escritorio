@@ -1,4 +1,5 @@
 import api from '../lib/api';
+import { formatMoney } from '../utils/currency';
 
 export type PrinterConnectionType = 'network' | 'bluetooth' | 'system';
 
@@ -65,11 +66,11 @@ function buildPlainEscPosBytes(ticket: PrintableTicket, paperWidth: 58 | 80): Ui
     `Fecha: ${ticket.date || new Date().toLocaleString('es-CL')}\n`,
     `${line}\n`,
     ...ticket.items.map((it) => {
-      const totalItem = `$${Math.round(it.price * it.quantity).toLocaleString('es-CL')}`;
+      const totalItem = formatMoney(it.price * it.quantity);
       return `${it.quantity}x ${it.name} ${totalItem}\n${it.notes ? `  * ${it.notes}\n` : ''}`;
     }),
     `${line}\n`,
-    `TOTAL: $${Math.round(ticket.total).toLocaleString('es-CL')}\n`,
+    `TOTAL: ${formatMoney(ticket.total)}\n`,
     ...(ticket.footer ? [`${line}\n${ticket.footer}\n`] : []),
     '\n\n\n\x1DV\x42\x00', // partial cut
   ];
@@ -117,7 +118,7 @@ function printViaSystemDialog(ticket: PrintableTicket, paperWidth: 58 | 80): voi
       (item) => `
       <div class="row">
         <span>${item.quantity}x ${item.name}</span>
-        <span>$${Math.round(item.price * item.quantity).toLocaleString('es-CL')}</span>
+        <span>${formatMoney(item.price * item.quantity)}</span>
       </div>
       ${item.notes ? `<div class="note">* ${item.notes}</div>` : ''}`
     )
@@ -147,7 +148,7 @@ function printViaSystemDialog(ticket: PrintableTicket, paperWidth: 58 | 80): voi
   <div class="divider"></div>
   ${itemsHtml}
   <div class="divider"></div>
-  <div class="row bold"><span>TOTAL</span><span>$${Math.round(ticket.total).toLocaleString('es-CL')}</span></div>
+  <div class="row bold"><span>TOTAL</span><span>${formatMoney(ticket.total)}</span></div>
   ${ticket.footer ? `<div class="divider"></div><div class="center">${ticket.footer}</div>` : ''}
   <script>window.onload = function() { window.print(); window.close(); };</script>
 </body>
@@ -155,12 +156,49 @@ function printViaSystemDialog(ticket: PrintableTicket, paperWidth: 58 | 80): voi
   printWindow.document.close();
 }
 
+export interface TicketTemplateConfig {
+  businessName: string;
+  subHeader: string;
+  addressLine: string;
+  phoneLine: string;
+  footer: string;
+}
+
+const TICKET_TEMPLATE_KEY = 'hazuki_ticket_template';
+
+export function getSavedTicketTemplate(): TicketTemplateConfig {
+  try {
+    const raw = localStorage.getItem(TICKET_TEMPLATE_KEY);
+    if (raw) return JSON.parse(raw);
+  } catch {
+    // ignore
+  }
+  return {
+    businessName: 'HAZUKI POS',
+    subHeader: 'Sushi & Comida Peruana',
+    addressLine: 'Av. Quilín 6957, Peñalolén',
+    phoneLine: 'WhatsApp: +56 9 5818 4425',
+    footer: 'Gracias por su preferencia',
+  };
+}
+
+export function saveTicketTemplate(template: TicketTemplateConfig): void {
+  localStorage.setItem(TICKET_TEMPLATE_KEY, JSON.stringify(template));
+}
+
 export async function printTicket(ticket: PrintableTicket, customConfig?: PrinterConfig): Promise<void> {
   const config = customConfig || getSavedPrinterConfig();
+  const tpl = getSavedTicketTemplate();
+  const mergedTicket: PrintableTicket = {
+    ...ticket,
+    header: ticket.header && ticket.header !== 'HAZUKI POS' ? ticket.header : tpl.businessName,
+    subHeader: [tpl.subHeader, tpl.addressLine, tpl.phoneLine, ticket.subHeader].filter(Boolean).join('\n'),
+    footer: ticket.footer && ticket.footer !== 'Gracias por su preferencia' ? ticket.footer : tpl.footer,
+  };
 
   if (config.type === 'network' && config.host) {
     await api.post('/printers/print-ticket', {
-      ...ticket,
+      ...mergedTicket,
       host: config.host,
       port: config.port || 9100,
       paperWidth: config.paperWidth,
@@ -170,9 +208,9 @@ export async function printTicket(ticket: PrintableTicket, customConfig?: Printe
   }
 
   if (config.type === 'bluetooth') {
-    await printViaBluetooth(ticket, config.paperWidth);
+    await printViaBluetooth(mergedTicket, config.paperWidth);
     return;
   }
 
-  printViaSystemDialog(ticket, config.paperWidth);
+  printViaSystemDialog(mergedTicket, config.paperWidth);
 }

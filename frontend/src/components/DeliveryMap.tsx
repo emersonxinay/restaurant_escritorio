@@ -8,8 +8,27 @@ interface DeliveryMapProps {
   onValidityChange?: (isValid: boolean) => void;
 }
 
-const RESTAURANT_LOCATION = { lat: -33.499202, lng: -70.561227 };
-const RESTAURANT_ADDRESS = "6957, Avenida Quilín, Villa Los Naranjos, Peñalolén, Provincia de Santiago, Región Metropolitana de Santiago, 7931136, Chile";
+const DEFAULT_RESTAURANT_LOCATION = { lat: -33.499202, lng: -70.561227 };
+const DEFAULT_RESTAURANT_ADDRESS = "6957, Avenida Quilín, Villa Los Naranjos, Peñalolén, Provincia de Santiago, Región Metropolitana de Santiago, 7931136, Chile";
+const ORIGIN_STORAGE_KEY = 'hazuki_restaurant_origin';
+
+function getSavedOrigin(): { lat: number; lng: number; address: string } {
+  try {
+    const raw = localStorage.getItem(ORIGIN_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (typeof parsed.lat === 'number' && typeof parsed.lng === 'number') {
+        return { lat: parsed.lat, lng: parsed.lng, address: parsed.address || 'Ubicación del Local' };
+      }
+    }
+  } catch {
+    // ignore
+  }
+  return { ...DEFAULT_RESTAURANT_LOCATION, address: DEFAULT_RESTAURANT_ADDRESS };
+}
+
+const RESTAURANT_LOCATION = getSavedOrigin();
+const RESTAURANT_ADDRESS = RESTAURANT_LOCATION.address;
 const MAX_DELIVERY_DISTANCE = 4; // km - Distancia máxima permitida
 const MAX_DELIVERY_DISTANCE_VISUAL = 3.9; // km - Radio visual más pequeño para evitar problemas en la frontera
 const MAX_DELIVERY_DISTANCE_WARNING = 3.85; // km - Mostrar advertencia si está entre 3.85-4 km
@@ -29,7 +48,32 @@ export default function DeliveryMap({ onLocationSelect, onValidityChange }: Deli
   const [searchAddress, setSearchAddress] = useState<string>('');
   const [searchResults, setSearchResults] = useState<any[]>([]);
   const [showResults, setShowResults] = useState(false);
+  const [settingOriginMode, setSettingOriginMode] = useState(false);
+  const [origin, setOrigin] = useState(() => getSavedOrigin());
+  const settingOriginRef = useRef(false);
+  const originMarkerRef = useRef<L.Marker | null>(null);
   const routingControl = useRef<L.Polyline | null>(null);
+
+  useEffect(() => {
+    settingOriginRef.current = settingOriginMode;
+  }, [settingOriginMode]);
+
+  const updateOriginLocation = async (lat: number, lng: number, customAddress?: string) => {
+    const addr = customAddress || (await getAddressFromCoordinates(lat, lng));
+    const next = { lat, lng, address: addr };
+    localStorage.setItem(ORIGIN_STORAGE_KEY, JSON.stringify(next));
+    setOrigin(next);
+    RESTAURANT_LOCATION.lat = lat;
+    RESTAURANT_LOCATION.lng = lng;
+    if (originMarkerRef.current) {
+      originMarkerRef.current.setLatLng([lat, lng]).bindPopup(addr);
+    }
+    if (circleRef.current) {
+      circleRef.current.setLatLng([lat, lng]);
+    }
+    map.current?.setView([lat, lng], 14);
+    setSettingOriginMode(false);
+  };
   const markerRef = useRef<L.Marker | null>(null);
   const circleRef = useRef<L.Circle | null>(null);
   const searchTimeoutRef = useRef<NodeJS.Timeout | null>(null);
@@ -46,14 +90,13 @@ export default function DeliveryMap({ onLocationSelect, onValidityChange }: Deli
         13
       );
 
-      L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
-        attribution: '© OpenStreetMap contributors © CARTO',
-        subdomains: 'abcd',
-        maxZoom: 20
+      L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
+        attribution: '© Esri © OpenStreetMap contributors',
+        maxZoom: 19
       }).addTo(map.current);
 
       // Marcador del restaurante (divIcon local sin dependencias externas)
-      L.marker([RESTAURANT_LOCATION.lat, RESTAURANT_LOCATION.lng], {
+      originMarkerRef.current = L.marker([RESTAURANT_LOCATION.lat, RESTAURANT_LOCATION.lng], {
         icon: L.divIcon({
           className: '',
           html: '<div style="width:28px;height:28px;border-radius:50%;background:#16a34a;border:3px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;color:#fff;font-weight:900;font-size:13px;">H</div>',
@@ -79,10 +122,14 @@ export default function DeliveryMap({ onLocationSelect, onValidityChange }: Deli
         dashArray: '5, 5'
       }).addTo(map.current);
 
-      // Click en mapa para seleccionar ubicación
+      // Click en mapa para seleccionar ubicación (o cambiar punto de partida del local)
       map.current.on('click', (e) => {
         const { lat, lng } = e.latlng;
-        selectDeliveryLocation(lat, lng);
+        if (settingOriginRef.current) {
+          updateOriginLocation(lat, lng);
+        } else {
+          selectDeliveryLocation(lat, lng);
+        }
       });
     } catch (error) {
       console.error('Error initializing map:', error);
@@ -128,12 +175,36 @@ export default function DeliveryMap({ onLocationSelect, onValidityChange }: Deli
     // Establecer nuevo timeout para debounce (300ms)
     searchTimeoutRef.current = setTimeout(async () => {
       try {
-        const response = await fetch(
-          `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(text)}&limit=8&countrycodes=cl`
+        // Photon (Komoot) optimizado para autocompletado rápido con sesgo geográfico cerca del restaurante
+        const photonRes = await fetch(
+          `https://photon.komoot.io/api/?q=${encodeURIComponent(text)}&lat=${RESTAURANT_LOCATION.lat}&lon=${RESTAURANT_LOCATION.lng}&limit=8`
         );
-        const data = await response.json();
-        setSearchResults(data);
-        setShowResults(data.length > 0);
+        const photonData = await photonRes.json();
+        let results: any[] = (photonData?.features || []).map((f: any) => {
+          const props = f.properties || {};
+          const parts = [
+            props.street ? `${props.street}${props.housenumber ? ` ${props.housenumber}` : ''}` : props.name,
+            props.district || props.city || props.county,
+            props.state,
+            props.country,
+          ].filter(Boolean);
+          return {
+            lat: String(f.geometry.coordinates[1]),
+            lon: String(f.geometry.coordinates[0]),
+            display_name: parts.join(', ') || props.name || text,
+          };
+        });
+
+        // Fallback a Nominatim si Photon no devuelve resultados
+        if (results.length === 0) {
+          const response = await fetch(
+            `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(text)}&limit=8&countrycodes=cl`
+          );
+          results = await response.json();
+        }
+
+        setSearchResults(results);
+        setShowResults(results.length > 0);
       } catch (error) {
         console.error('Error searching address:', error);
         setSearchResults([]);
@@ -143,7 +214,13 @@ export default function DeliveryMap({ onLocationSelect, onValidityChange }: Deli
 
   // Seleccionar resultado de búsqueda
   const selectSearchResult = (result: any) => {
-    selectDeliveryLocation(parseFloat(result.lat), parseFloat(result.lon));
+    const lat = parseFloat(result.lat);
+    const lon = parseFloat(result.lon);
+    if (settingOriginMode) {
+      updateOriginLocation(lat, lon, result.display_name);
+    } else {
+      selectDeliveryLocation(lat, lon);
+    }
     setSearchAddress(result.display_name);
     setShowResults(false);
   };
@@ -155,7 +232,9 @@ export default function DeliveryMap({ onLocationSelect, onValidityChange }: Deli
         `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}`
       );
       const data = await response.json();
-      return data.address?.road || data.display_name || `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
+      const road = data.address?.road || data.address?.pedestrian || '';
+      const houseNum = data.address?.house_number ? ` ${data.address.house_number}` : '';
+      return road ? `${road}${houseNum}` : (data.display_name || `${lat.toFixed(4)}, ${lng.toFixed(4)}`);
     } catch (error) {
       return `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
     }
@@ -269,7 +348,23 @@ export default function DeliveryMap({ onLocationSelect, onValidityChange }: Deli
     <div className="w-full space-y-4">
       {/* Búsqueda de Dirección */}
       <div className="relative">
-        <label className="block text-gray-700 font-semibold mb-2">Buscar Dirección de Entrega</label>
+        <div className="flex items-center justify-between gap-2 mb-2">
+          <label className="block text-gray-700 font-semibold text-sm">
+            {settingOriginMode ? 'Selecciona la nueva ubicación del local' : 'Buscar Dirección de Entrega'}
+          </label>
+          <button
+            type="button"
+            onClick={() => setSettingOriginMode((prev) => !prev)}
+            className={`text-xs font-bold px-2.5 py-1 rounded-lg transition ${
+              settingOriginMode
+                ? 'bg-emerald-600 text-white'
+                : 'bg-gray-100 hover:bg-orange-100 text-gray-700 hover:text-orange-700'
+            }`}
+            title={`Origen actual: ${origin.address}`}
+          >
+            {settingOriginMode ? 'Cancelar origen' : 'Cambiar local'}
+          </button>
+        </div>
         <div className="relative">
           <input
             type="text"
@@ -297,7 +392,7 @@ export default function DeliveryMap({ onLocationSelect, onValidityChange }: Deli
 
         {/* Resultados de Búsqueda */}
         {showResults && searchResults.length > 0 && (
-          <div className="absolute top-full left-0 right-0 mt-1 bg-white border-2 border-orange-400 rounded-lg shadow-lg z-10 max-h-64 overflow-y-auto">
+          <div className="absolute top-full left-0 right-0 mt-1 bg-white border-2 border-orange-400 rounded-lg shadow-2xl z-[2000] max-h-64 overflow-y-auto">
             {searchResults.map((result, idx) => (
               <button
                 key={idx}

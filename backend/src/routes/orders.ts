@@ -50,6 +50,62 @@ router.post('/', optionalAuth, async (req: AuthRequest, res: Response) => {
     const isStaff = req.user?.role && ['admin', 'cashier', 'waiter'].includes(req.user.role);
     const initialStatus = isStaff ? 'confirmed' : 'pending';
 
+    // Si es consumo en Mesa y esa misma mesa ya tiene una cuenta abierta, sumar los platos nuevos a esa misma orden
+    if (delivery_type === 'dine_in' && table_id) {
+      const existingOpenOrder = await Order.findOne({
+        where: {
+          table_id: Number(table_id),
+          status: { [Op.notIn]: ['cancelled'] },
+          [Op.or]: [
+            { payment_status: { [Op.ne]: 'paid' } },
+            { status: { [Op.ne]: 'delivered' } }
+          ]
+        },
+        order: [['created_at', 'DESC']],
+        transaction: t
+      });
+
+      if (existingOpenOrder) {
+        let addedSubtotal = 0;
+        for (const item of items) {
+          const itemPrice = Number(item.price || 0);
+          const itemQty = Number(item.quantity || 1);
+          await OrderItem.create({
+            order_id: existingOpenOrder.id,
+            product_id: item.product_id,
+            quantity: itemQty,
+            price: itemPrice,
+            status: 'pending',
+            notes: item.notes || ''
+          } as any, { transaction: t });
+          addedSubtotal += itemPrice * itemQty;
+        }
+
+        existingOpenOrder.subtotal = Number(existingOpenOrder.subtotal || 0) + addedSubtotal;
+        existingOpenOrder.total = Number(existingOpenOrder.total || 0) + addedSubtotal;
+        if (existingOpenOrder.payment_status === 'paid') {
+          existingOpenOrder.payment_status = 'partial';
+        }
+        if (existingOpenOrder.status === 'delivered') {
+          existingOpenOrder.status = 'preparing';
+        }
+        await existingOpenOrder.save({ transaction: t });
+        await t.commit();
+
+        const updatedOrder = await Order.findByPk(existingOpenOrder.id, {
+          include: [{ model: OrderItem, as: 'order_items', include: [{ model: Product, as: 'product' }] }]
+        });
+        socketService.getIO().emit('order_updated', updatedOrder?.toJSON());
+        socketService.getIO().emit('kds_update');
+
+        res.status(200).json({
+          message: 'Items added to existing table order',
+          order: updatedOrder?.toJSON()
+        });
+        return;
+      }
+    }
+
     const order = await Order.create({
       order_number: '',
       user_id: req.user?.id || undefined,

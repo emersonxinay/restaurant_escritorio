@@ -117,21 +117,33 @@ export function buildEscPosTicket(payload: PrintTicketPayload): Buffer {
   return Buffer.concat(parts);
 }
 
-export function sendToNetworkPrinter(host: string, data: Buffer, port = 9100, timeoutMs = 5000): Promise<void> {
+export function sendToNetworkPrinter(host: string, data: Buffer, port = 9100, timeoutMs = 2500): Promise<void> {
   return new Promise((resolve, reject) => {
     const socket = new net.Socket();
     let settled = false;
 
-    const finish = (err?: Error) => {
+    const finish = (err?: any) => {
       if (settled) return;
       settled = true;
       socket.destroy();
-      if (err) reject(err);
-      else resolve();
+      if (err) {
+        const code = err?.code;
+        if (code === 'ECONNREFUSED') {
+          reject(new Error(`Impresora en ${host}:${port} rechazó la conexión. Verifica que el puerto ESC/POS (${port}) esté activo.`));
+        } else if (code === 'EHOSTUNREACH' || code === 'ENETUNREACH') {
+          reject(new Error(`No se alcanza la impresora (${host}). Verifica que esté encendida y en el mismo Wi-Fi/LAN.`));
+        } else if (code === 'ENOTFOUND') {
+          reject(new Error(`Dirección IP o nombre de impresora inválido: ${host}.`));
+        } else {
+          reject(err instanceof Error ? err : new Error(String(err)));
+        }
+      } else {
+        resolve();
+      }
     };
 
     socket.setTimeout(timeoutMs);
-    socket.on('timeout', () => finish(new Error(`Tiempo de espera agotado conectando a impresora ${host}:${port}`)));
+    socket.on('timeout', () => finish(new Error(`Sin respuesta de la impresora ${host}:${port} (2.5s). Revisa si está apagada, sin cable de red o con otra IP.`)));
     socket.on('error', (err) => finish(err));
 
     socket.connect(port, host, () => {

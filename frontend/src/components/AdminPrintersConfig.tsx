@@ -4,11 +4,15 @@ import {
   PrinterConfig,
   PrinterConnectionType,
   PrinterStationKey,
+  TicketTemplateConfig,
   getSavedPrinterConfig,
   savePrinterConfig,
+  getSavedTicketTemplate,
+  saveTicketTemplate,
   printTicket,
 } from '../services/printer';
 import api from '../lib/api';
+import { CurrencyCode, getSavedCurrency, saveCurrency, formatMoney } from '../utils/currency';
 
 const STATIONS: Array<{ key: PrinterStationKey; label: string }> = [
   { key: 'caja', label: 'Caja (Boletas / Cierres)' },
@@ -21,6 +25,55 @@ export default function AdminPrintersConfig() {
   const [config, setConfig] = useState<PrinterConfig>(() => getSavedPrinterConfig('caja'));
   const [testing, setTesting] = useState(false);
   const [status, setStatus] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [storeOrigin, setStoreOrigin] = useState<{ address: string; lat: string; lng: string }>(() => {
+    try {
+      const raw = localStorage.getItem('hazuki_restaurant_origin');
+      if (raw) {
+        const p = JSON.parse(raw);
+        return {
+          address: p.address || 'Av. Quilín 6957, Peñalolén, Santiago',
+          lat: String(p.lat ?? -33.499202),
+          lng: String(p.lng ?? -70.561227),
+        };
+      }
+    } catch {
+      // ignore
+    }
+    return {
+      address: 'Av. Quilín 6957, Peñalolén, Santiago',
+      lat: '-33.499202',
+      lng: '-70.561227',
+    };
+  });
+  const [originSavedMsg, setOriginSavedMsg] = useState<string | null>(null);
+  const [ticketTpl, setTicketTpl] = useState<TicketTemplateConfig>(() => getSavedTicketTemplate());
+  const [tplSavedMsg, setTplSavedMsg] = useState<string | null>(null);
+  const [currency, setCurrency] = useState<CurrencyCode>(() => getSavedCurrency());
+
+  const handleSelectCurrency = (code: CurrencyCode) => {
+    setCurrency(code);
+    saveCurrency(code);
+    setTplSavedMsg(`Moneda cambiada a ${code === 'PEN' ? 'Soles Peruanos (S/)' : 'Pesos Chilenos ($ CLP)'}.`);
+  };
+
+  const handleSaveTemplate = () => {
+    saveTicketTemplate(ticketTpl);
+    setTplSavedMsg('Diseño del ticket guardado correctamente.');
+  };
+
+  const handleSaveOrigin = () => {
+    const latNum = parseFloat(storeOrigin.lat);
+    const lngNum = parseFloat(storeOrigin.lng);
+    if (Number.isNaN(latNum) || Number.isNaN(lngNum)) {
+      setOriginSavedMsg('Latitud o longitud inválida.');
+      return;
+    }
+    localStorage.setItem(
+      'hazuki_restaurant_origin',
+      JSON.stringify({ address: storeOrigin.address.trim(), lat: latNum, lng: lngNum })
+    );
+    setOriginSavedMsg('Ubicación del local guardada correctamente.');
+  };
 
   const handleSelectStation = (nextStation: PrinterStationKey) => {
     setStation(nextStation);
@@ -229,6 +282,169 @@ export default function AdminPrintersConfig() {
           >
             {testing ? 'Enviando prueba...' : 'Probar Impresión'}
           </button>
+        </div>
+
+        <div className="pt-6 mt-6 border-t border-gray-200 space-y-4">
+          <div>
+            <h3 className="text-base font-bold text-gray-900">Ubicación del Local (Punto de Partida Delivery)</h3>
+            <p className="text-xs text-gray-500">Dirección por defecto usada en el mapa de Delivery y cálculo de distancia.</p>
+          </div>
+
+          <div>
+            <label className="block text-xs font-bold text-gray-700 mb-1">Dirección del Restaurante</label>
+            <input
+              type="text"
+              value={storeOrigin.address}
+              onChange={(e) => setStoreOrigin({ ...storeOrigin, address: e.target.value })}
+              placeholder="Ej: Av. Quilín 6957, Peñalolén, Santiago"
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:border-orange-500"
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-bold text-gray-700 mb-1">Latitud</label>
+              <input
+                type="text"
+                value={storeOrigin.lat}
+                onChange={(e) => setStoreOrigin({ ...storeOrigin, lat: e.target.value })}
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:border-orange-500"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-gray-700 mb-1">Longitud</label>
+              <input
+                type="text"
+                value={storeOrigin.lng}
+                onChange={(e) => setStoreOrigin({ ...storeOrigin, lng: e.target.value })}
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:border-orange-500"
+              />
+            </div>
+          </div>
+
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={handleSaveOrigin}
+              className="px-4 py-2 rounded-lg bg-orange-600 hover:bg-orange-700 text-white font-bold text-sm transition"
+            >
+              Guardar Ubicación del Local
+            </button>
+            {originSavedMsg && <span className="text-xs font-semibold text-emerald-700">{originSavedMsg}</span>}
+          </div>
+        </div>
+
+        <div className="pt-6 mt-6 border-t border-gray-200 space-y-4">
+          <div>
+            <h3 className="text-base font-bold text-gray-900">Diseño Editable del Ticket / Boleta ({config.paperWidth}mm)</h3>
+            <p className="text-xs text-gray-500">Se aplica automáticamente a todas las impresiones y reimpresiones desde Caja y Admin.</p>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+            <div className="space-y-3">
+              <div>
+                <label className="block text-xs font-bold text-gray-700 mb-1">Moneda del Local</label>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleSelectCurrency('CLP')}
+                    className={`py-2 px-3 rounded-lg text-xs font-bold border-2 transition ${
+                      currency === 'CLP' ? 'border-orange-500 bg-orange-50 text-orange-700' : 'border-gray-200 text-gray-700 hover:bg-gray-50'
+                    }`}
+                  >
+                    Chile (CLP $)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleSelectCurrency('PEN')}
+                    className={`py-2 px-3 rounded-lg text-xs font-bold border-2 transition ${
+                      currency === 'PEN' ? 'border-orange-500 bg-orange-50 text-orange-700' : 'border-gray-200 text-gray-700 hover:bg-gray-50'
+                    }`}
+                  >
+                    Perú (PEN S/)
+                  </button>
+                </div>
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-gray-700 mb-1">Nombre del Local</label>
+                <input
+                  type="text"
+                  value={ticketTpl.businessName}
+                  onChange={(e) => setTicketTpl({ ...ticketTpl, businessName: e.target.value })}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:border-orange-500"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-gray-700 mb-1">Subtítulo / RUT</label>
+                <input
+                  type="text"
+                  value={ticketTpl.subHeader}
+                  onChange={(e) => setTicketTpl({ ...ticketTpl, subHeader: e.target.value })}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:border-orange-500"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-gray-700 mb-1">Dirección</label>
+                <input
+                  type="text"
+                  value={ticketTpl.addressLine}
+                  onChange={(e) => setTicketTpl({ ...ticketTpl, addressLine: e.target.value })}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:border-orange-500"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-gray-700 mb-1">Teléfono / WhatsApp</label>
+                <input
+                  type="text"
+                  value={ticketTpl.phoneLine}
+                  onChange={(e) => setTicketTpl({ ...ticketTpl, phoneLine: e.target.value })}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:border-orange-500"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-gray-700 mb-1">Mensaje Final (Pie de Ticket)</label>
+                <input
+                  type="text"
+                  value={ticketTpl.footer}
+                  onChange={(e) => setTicketTpl({ ...ticketTpl, footer: e.target.value })}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:border-orange-500"
+                />
+              </div>
+              <div className="flex items-center gap-3 pt-1">
+                <button
+                  type="button"
+                  onClick={handleSaveTemplate}
+                  className="px-4 py-2 rounded-lg bg-orange-600 hover:bg-orange-700 text-white font-bold text-sm transition"
+                >
+                  Guardar Diseño de Ticket
+                </button>
+                {tplSavedMsg && <span className="text-xs font-semibold text-emerald-700">{tplSavedMsg}</span>}
+              </div>
+            </div>
+
+            {/* Vista previa térmica en vivo */}
+            <div className="flex justify-center">
+              <div
+                className="bg-white text-black border border-gray-300 shadow-md p-4 font-mono text-xs leading-relaxed"
+                style={{ width: config.paperWidth === 58 ? '230px' : '300px' }}
+              >
+                <div className="text-center font-bold text-sm">{ticketTpl.businessName || 'HAZUKI POS'}</div>
+                {ticketTpl.subHeader && <div className="text-center text-[11px]">{ticketTpl.subHeader}</div>}
+                {ticketTpl.addressLine && <div className="text-center text-[11px]">{ticketTpl.addressLine}</div>}
+                {ticketTpl.phoneLine && <div className="text-center text-[11px]">{ticketTpl.phoneLine}</div>}
+                <div className="border-t border-dashed border-gray-500 my-2" />
+                <div className="font-bold">Pedido: 001 - Mesa 2</div>
+                <div>Fecha: {new Date().toLocaleString('es-CL')}</div>
+                <div className="border-t border-dashed border-gray-500 my-2" />
+                <div className="flex justify-between"><span>1x Causa Acevichada</span><span>{formatMoney(10500, currency)}</span></div>
+                <div className="flex justify-between"><span>2x Pisco Sour</span><span>{formatMoney(13000, currency)}</span></div>
+                <div className="border-t border-dashed border-gray-500 my-2" />
+                <div className="flex justify-between font-bold text-sm"><span>TOTAL</span><span>{formatMoney(23500, currency)}</span></div>
+                <div className="border-t border-dashed border-gray-500 my-2" />
+                <div className="text-center text-[11px]">{ticketTpl.footer || 'Gracias por su preferencia'}</div>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
     </div>

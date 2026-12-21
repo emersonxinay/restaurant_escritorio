@@ -24,10 +24,32 @@ export default function AdminReservationsList() {
   const [filterDate, setFilterDate] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
   const [isScannerOpen, setIsScannerOpen] = useState(false);
+  const [maxDaily, setMaxDaily] = useState<number>(3);
+  const [savingLimit, setSavingLimit] = useState(false);
+  const [limitMsg, setLimitMsg] = useState<string | null>(null);
 
   useEffect(() => {
     fetchReservations();
+    api.get('/reservations/settings')
+      .then((res) => {
+        if (res.data?.max_daily_reservations) setMaxDaily(res.data.max_daily_reservations);
+      })
+      .catch(() => {});
   }, []);
+
+  const handleSaveDailyLimit = async () => {
+    setSavingLimit(true);
+    setLimitMsg(null);
+    try {
+      const { data } = await api.put('/reservations/settings', { max_daily_reservations: maxDaily });
+      setMaxDaily(data.max_daily_reservations);
+      setLimitMsg(`Límite diario guardado: ${data.max_daily_reservations} reservas por día.`);
+    } catch {
+      setLimitMsg('Error al guardar el límite diario.');
+    } finally {
+      setSavingLimit(false);
+    }
+  };
 
   const fetchReservations = async () => {
     try {
@@ -172,17 +194,49 @@ export default function AdminReservationsList() {
     );
   }
 
+  const dailyLimitCard = (
+    <div className="bg-white rounded-xl border border-gray-200 shadow-sm p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div>
+        <h3 className="text-sm font-bold text-gray-900">Límite Diario de Reservas para Clientes</h3>
+        <p className="text-xs text-gray-500">Cantidad máxima de reservas permitidas por día (por defecto: 3).</p>
+      </div>
+      <div className="flex items-center gap-2">
+        <input
+          type="number"
+          min={1}
+          max={200}
+          value={maxDaily}
+          onChange={(e) => setMaxDaily(Math.max(1, Number(e.target.value) || 1))}
+          className="w-20 px-3 py-1.5 border border-gray-300 rounded-lg text-sm font-bold text-center focus:outline-none focus:border-orange-500"
+        />
+        <button
+          type="button"
+          disabled={savingLimit}
+          onClick={handleSaveDailyLimit}
+          className="px-4 py-1.5 rounded-lg bg-orange-600 hover:bg-orange-700 text-white font-bold text-sm transition disabled:opacity-60"
+        >
+          {savingLimit ? 'Guardando...' : 'Guardar'}
+        </button>
+      </div>
+      {limitMsg && <p className="text-xs font-semibold text-emerald-700 w-full sm:w-auto">{limitMsg}</p>}
+    </div>
+  );
+
   if (reservations.length === 0) {
     return (
-      <div className="text-center py-12">
-        <Icon icon={Icons.calendar} size="lg" className="text-gray-400 mb-2" />
-        <p className="text-gray-600">No hay reservas aún</p>
+      <div className="space-y-6">
+        {dailyLimitCard}
+        <div className="text-center py-12 bg-white rounded-xl border border-gray-200">
+          <Icon icon={Icons.calendar} size="lg" className="text-gray-400 mb-2" />
+          <p className="text-gray-600">No hay reservas aún</p>
+        </div>
       </div>
     );
   }
 
   return (
     <div className="space-y-6">
+      {dailyLimitCard}
       {error && (
         <div className="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded">
           <Icon icon={Icons.error} className="mr-2 inline" />

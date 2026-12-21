@@ -172,11 +172,11 @@ const KDS: React.FC = () => {
                     {group.items.map(item => (
                       <div key={item.id} className="border-b border-yellow-200 pb-2 last:border-0 last:pb-0">
                         <div className="font-bold text-gray-800 flex items-start justify-between">
-                          <div className="flex items-start">
-                            <span className="bg-gray-800 text-white rounded w-6 h-6 inline-flex items-center justify-center mr-2 text-sm shrink-0 mt-0.5">{item.quantity}x</span> 
-                            <span>{item.product.name}</span>
+                          <div className="flex items-start min-w-0">
+                            <span className="bg-gray-800 text-white rounded w-5 h-5 inline-flex items-center justify-center mr-2 text-[11px] shrink-0 mt-0.5">{item.quantity}x</span> 
+                            <span className="text-xs font-bold leading-snug">{item.product.name}</span>
                           </div>
-                          <button onClick={() => handleUpdateStatus(item.id, 'accepted')} title="Aceptar solo este plato" className="text-xs bg-blue-100 text-blue-700 px-2 py-1 rounded hover:bg-blue-200 font-bold ml-2 shrink-0">✓ Aceptar</button>
+                          <button onClick={() => handleUpdateStatus(item.id, 'accepted')} title="Aceptar solo este plato" className="text-xs bg-blue-100 text-blue-700 px-2 py-1 rounded hover:bg-blue-200 font-bold ml-2 shrink-0">Aceptar</button>
                         </div>
                         {item.notes && <div className="text-red-500 text-xs mt-1 font-medium italic ml-8">Nota: {item.notes}</div>}
                       </div>
@@ -243,9 +243,9 @@ const KDS: React.FC = () => {
                     {group.items.map(item => (
                       <div key={item.id} className="border-b border-blue-200 pb-2 last:border-0 last:pb-0">
                         <div className="font-bold text-gray-800 flex items-start justify-between">
-                          <div className="flex items-start">
-                            <span className="bg-gray-800 text-white rounded w-6 h-6 inline-flex items-center justify-center mr-2 text-sm shrink-0 mt-0.5">{item.quantity}x</span> 
-                            <span>{item.product.name}</span>
+                          <div className="flex items-start min-w-0">
+                            <span className="bg-gray-800 text-white rounded w-5 h-5 inline-flex items-center justify-center mr-2 text-[11px] shrink-0 mt-0.5">{item.quantity}x</span> 
+                            <span className="text-xs font-bold leading-snug">{item.product.name}</span>
                           </div>
                           {item.status === 'accepted' ? (
                             <button onClick={() => handleUpdateStatus(item.id, 'preparing')} className="text-xs bg-purple-100 text-purple-700 px-2 py-1 rounded hover:bg-purple-200 font-bold ml-2 shrink-0">Cocinar</button>
@@ -309,9 +309,9 @@ const KDS: React.FC = () => {
                     {group.items.map(item => (
                       <div key={item.id} className="border-b border-green-200 pb-2 last:border-0 last:pb-0">
                         <div className="font-bold text-gray-800 flex items-center justify-between">
-                          <div className="flex items-center">
-                            <span className="bg-gray-800 text-white rounded w-6 h-6 inline-flex items-center justify-center mr-2 text-sm shrink-0">{item.quantity}x</span> 
-                            <span>{item.product.name}</span>
+                          <div className="flex items-center min-w-0">
+                            <span className="bg-gray-800 text-white rounded w-5 h-5 inline-flex items-center justify-center mr-2 text-[11px] shrink-0">{item.quantity}x</span> 
+                            <span className="text-xs font-bold leading-snug">{item.product.name}</span>
                           </div>
                           <button onClick={() => handleUpdateStatus(item.id, 'delivered')} className="text-xs bg-gray-200 text-gray-700 px-2 py-1 rounded hover:bg-gray-300 font-bold ml-2 shrink-0">Entregar</button>
                         </div>
@@ -357,9 +357,9 @@ const KDS: React.FC = () => {
                   <div className="bg-gray-50 p-2 rounded space-y-2">
                     {group.items.map(item => (
                       <div key={item.id} className="border-b border-gray-200 pb-2 last:border-0 last:pb-0">
-                        <div className="font-bold text-gray-600 flex items-center">
-                          <span className="bg-gray-400 text-white rounded w-6 h-6 inline-flex items-center justify-center mr-2 text-sm shrink-0">{item.quantity}x</span> 
-                          <span className={item.status === 'rejected' ? 'line-through' : ''}>{item.product.name}</span>
+                        <div className="font-bold text-gray-600 flex items-center min-w-0">
+                          <span className="bg-gray-400 text-white rounded w-5 h-5 inline-flex items-center justify-center mr-2 text-[11px] shrink-0">{item.quantity}x</span> 
+                          <span className={`text-xs leading-snug ${item.status === 'rejected' ? 'line-through' : ''}`}>{item.product.name}</span>
                         </div>
                       </div>
                     ))}

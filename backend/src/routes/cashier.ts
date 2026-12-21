@@ -47,12 +47,20 @@ router.get('/reports/today', authenticateToken, requireRole(['cashier', 'admin']
     });
 
     const total_collected = payments.reduce((sum, p) => sum + Number(p.amount), 0);
-    const total_tips = orders.reduce((sum, order) => sum + Number(order.tip_amount || 0), 0);
-    const total_sales = total_collected - total_tips;
+    const paidOrderIds = new Set(payments.map((p: any) => p.order_id));
+    const total_tips = orders
+      .filter((order: any) => paidOrderIds.has(order.id))
+      .reduce((sum, order) => sum + Number(order.tip_amount || 0), 0);
+    const total_sales = Math.max(0, total_collected - total_tips);
+
+    const cardTotal = payments
+      .filter(p => p.method === 'card_transbank' || (p.method as string) === 'card')
+      .reduce((sum, p) => sum + Number(p.amount), 0);
 
     const by_method = {
       cash: payments.filter(p => p.method === 'cash').reduce((sum, p) => sum + Number(p.amount), 0),
-      card_transbank: payments.filter(p => p.method === 'card_transbank').reduce((sum, p) => sum + Number(p.amount), 0),
+      card: cardTotal,
+      card_transbank: cardTotal,
       transfer: payments.filter(p => p.method === 'transfer').reduce((sum, p) => sum + Number(p.amount), 0),
       mixed: payments.filter(p => p.method === 'mixed').reduce((sum, p) => sum + Number(p.amount), 0),
     };

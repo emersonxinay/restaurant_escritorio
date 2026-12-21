@@ -3,8 +3,19 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { Icon, Icons } from '../utils/icons';
 
-const RESTAURANT_LOCATION = { lat: -33.499202, lng: -70.561227 };
-const RESTAURANT_ADDRESS = "6957, Avenida Quilín, Villa Los Naranjos, Peñalolén, Provincia de Santiago, Región Metropolitana de Santiago, 7931136, Chile";
+const DEFAULT_ORIGIN = { lat: -33.499202, lng: -70.561227, address: "6957, Avenida Quilín, Villa Los Naranjos, Peñalolén, Santiago, Chile" };
+const getOrigin = () => {
+  try {
+    const raw = localStorage.getItem('hazuki_restaurant_origin');
+    if (raw) {
+      const p = JSON.parse(raw);
+      if (typeof p.lat === 'number' && typeof p.lng === 'number') return p;
+    }
+  } catch { /* ignore */ }
+  return DEFAULT_ORIGIN;
+};
+const RESTAURANT_LOCATION = getOrigin();
+const RESTAURANT_ADDRESS = RESTAURANT_LOCATION.address;
 
 interface DeliveryMapModalProps {
   isOpen: boolean;
@@ -59,10 +70,9 @@ export default function DeliveryMapModal({
         14
       );
 
-      L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
-        attribution: '© OpenStreetMap contributors © CARTO',
-        subdomains: 'abcd',
-        maxZoom: 20
+      L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
+        attribution: '© Esri © OpenStreetMap contributors',
+        maxZoom: 19
       }).addTo(map.current);
     }
 

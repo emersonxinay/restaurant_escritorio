@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { Sun, Moon } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import { Icon, Icons } from '../utils/icons';
 
@@ -7,6 +8,21 @@ export default function Navbar() {
   const { isAuthenticated, logout, isAdmin, user } = useAuth();
   const navigate = useNavigate();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [darkMode, setDarkMode] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    return localStorage.getItem('hazuki_theme') === 'dark';
+  });
+
+  useEffect(() => {
+    const root = document.documentElement;
+    if (darkMode) {
+      root.classList.add('dark');
+      localStorage.setItem('hazuki_theme', 'dark');
+    } else {
+      root.classList.remove('dark');
+      localStorage.setItem('hazuki_theme', 'light');
+    }
+  }, [darkMode]);
 
   const getRoleLabel = (role?: string) => {
     switch(role) {
@@ -127,8 +143,16 @@ export default function Navbar() {
             )}
           </div>
 
-          {/* Derecha - Login y Redes */}
-          <div className="hidden xl:flex gap-4 items-center">
+          {/* Derecha - Tema, Login y Redes */}
+          <div className="hidden xl:flex gap-3 items-center">
+            <button
+              type="button"
+              onClick={() => setDarkMode((prev) => !prev)}
+              title={darkMode ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
+              className="p-2 rounded-lg bg-white/15 hover:bg-white/25 text-white transition"
+            >
+              {darkMode ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+            </button>
             {!isStaff && (
               <>
                 {/* Social Icons */}

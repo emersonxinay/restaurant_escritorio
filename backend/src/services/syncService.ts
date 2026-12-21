@@ -98,6 +98,8 @@ class CloudSyncService {
             ...(process.env.CLOUD_SYNC_TOKEN ? { Authorization: `Bearer ${process.env.CLOUD_SYNC_TOKEN}` } : {})
           },
           body: JSON.stringify({
+            tenant_id: process.env.TENANT_ID || 'default',
+            branch_id: process.env.BRANCH_ID || 'main',
             entity: row.entity,
             action: row.action,
             payload: JSON.parse(row.payload),

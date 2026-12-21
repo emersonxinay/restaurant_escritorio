@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import * as XLSX from 'xlsx';
 import { cashierAPI, CashierReport } from '../services/cashierService';
 import { printTicket } from '../services/printer';
+import api from '../lib/api';
 
 interface CashRegisterControlProps {
   report: CashierReport;
@@ -34,6 +35,77 @@ export const CashRegisterControl: React.FC<CashRegisterControlProps> = ({ report
 
   const [showCloseModal, setShowCloseModal] = useState(false);
   const [closeForm, setCloseForm] = useState({ counted_cash: 0, amount_to_deposit: 0 });
+
+  // Reporte de propinas por garzón (Hoy / Semana / Mes) y buscador de compras de clientes
+  const [allOrders, setAllOrders] = useState<any[]>([]);
+  const [tipsPeriod, setTipsPeriod] = useState<'day' | 'week' | 'month'>('day');
+  const [clientQuery, setClientQuery] = useState('');
+  const [clientDate, setClientDate] = useState('');
+
+  useEffect(() => {
+    api.get('/orders')
+      .then((res) => setAllOrders(res.data?.orders || res.data || []))
+      .catch(() => {});
+  }, [report.date]);
+
+  const tipsByWaiter = useMemo(() => {
+    const now = new Date();
+    const start = new Date(now);
+    if (tipsPeriod === 'day') {
+      start.setHours(0, 0, 0, 0);
+    } else if (tipsPeriod === 'week') {
+      start.setDate(now.getDate() - 7);
+      start.setHours(0, 0, 0, 0);
+    } else {
+      start.setDate(now.getDate() - 30);
+      start.setHours(0, 0, 0, 0);
+    }
+
+    const map = new Map<string, { name: string; tips: number; orders: number; sales: number }>();
+    for (const o of allOrders) {
+      if (o.status === 'cancelled') continue;
+      const created = new Date(o.created_at);
+      if (created < start) continue;
+      const name = o.waiter?.name || o.waiter?.username || (o.cashier_id ? 'Caja / Admin' : 'Web / Cliente');
+      const cur = map.get(name) || { name, tips: 0, orders: 0, sales: 0 };
+      cur.tips += Number(o.tip_amount || 0);
+      cur.sales += Number(o.total || 0);
+      cur.orders += 1;
+      map.set(name, cur);
+    }
+    return Array.from(map.values()).sort((a, b) => b.tips - a.tips);
+  }, [allOrders, tipsPeriod]);
+
+  const matchingClientOrders = useMemo(() => {
+    const q = clientQuery.trim().toLowerCase();
+    if (!q && !clientDate) return [];
+    return allOrders
+      .filter((o) => {
+        const matchesDate = clientDate ? String(o.created_at || '').startsWith(clientDate) : true;
+        const matchesText = q
+          ? String(o.customer_name || '').toLowerCase().includes(q) ||
+            String(o.customer_phone || '').toLowerCase().includes(q) ||
+            String(o.order_number || '').toLowerCase().includes(q)
+          : true;
+        return matchesDate && matchesText;
+      })
+      .slice(0, 10);
+  }, [allOrders, clientQuery, clientDate]);
+
+  const handleExportTipsExcel = () => {
+    const wb = XLSX.utils.book_new();
+    const ws = XLSX.utils.json_to_sheet(
+      tipsByWaiter.map((w) => ({
+        Garzon: w.name,
+        Periodo: tipsPeriod === 'day' ? 'Hoy' : tipsPeriod === 'week' ? 'Últimos 7 días' : 'Últimos 30 días',
+        Pedidos: w.orders,
+        Ventas: w.sales,
+        Propinas: w.tips,
+      }))
+    );
+    XLSX.utils.book_append_sheet(wb, ws, 'Propinas');
+    XLSX.writeFile(wb, `propinas_${tipsPeriod}_${report.date}.xlsx`);
+  };
 
   const handleOpenRegister = async () => {
     if (openingBalance < 0) return alert('El monto no puede ser negativo');
@@ -194,39 +266,41 @@ export const CashRegisterControl: React.FC<CashRegisterControlProps> = ({ report
   }
 
   return (
-    <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-8">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-8 gap-4 border-b border-gray-100 pb-6">
-        <div>
-          <h2 className="text-2xl font-black text-gray-800 tracking-tight">Control de Caja ({new Date(report.date).toLocaleDateString()})</h2>
+    <div className="bg-white rounded-2xl shadow-sm border border-gray-200 p-5 sm:p-6 space-y-6">
+      {/* Header ordenado en una sola barra */}
+      <div className="flex flex-col xl:flex-row justify-between items-start xl:items-center gap-4 border-b border-gray-100 pb-5">
+        <div className="flex items-center gap-3 flex-wrap">
+          <h2 className="text-xl sm:text-2xl font-black text-gray-900 tracking-tight">
+            Control de Caja ({new Date(report.date).toLocaleDateString('es-CL')})
+          </h2>
           {report.is_closed ? (
-            <span className="inline-flex items-center gap-1 mt-2 px-3 py-1 rounded-full text-sm font-bold bg-red-100 text-red-700">Caja Cerrada</span>
+            <span className="px-3 py-1 rounded-full text-xs font-bold bg-red-100 text-red-700">Caja Cerrada</span>
           ) : (
-            <span className="inline-flex items-center gap-1 mt-2 px-3 py-1 rounded-full text-sm font-bold bg-green-100 text-green-700">Caja Abierta en Curso</span>
+            <span className="px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-700">Caja Abierta</span>
           )}
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={handleExportCloseExcel}
-            className="px-3 py-2 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 rounded-xl font-bold text-sm transition-colors"
+            className="px-3 py-2 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 rounded-lg font-bold text-xs sm:text-sm transition-colors whitespace-nowrap"
           >
             Exportar Excel
           </button>
           <button
             type="button"
             onClick={handlePrintCloseTicket}
-            className="px-3 py-2 bg-gray-100 text-gray-800 hover:bg-gray-200 rounded-xl font-bold text-sm transition-colors"
+            className="px-3 py-2 bg-gray-100 text-gray-800 hover:bg-gray-200 rounded-lg font-bold text-xs sm:text-sm transition-colors whitespace-nowrap"
           >
             Imprimir Cierre
           </button>
           {!report.is_closed && (
             <>
-              <button onClick={() => { setMovementForm({...movementForm, type: 'expense'}); setShowMovementModal(true); }} className="px-4 py-2 bg-red-50 text-red-700 hover:bg-red-100 rounded-xl font-bold transition-colors">
-                - Registrar Gasto/Retiro
+              <button onClick={() => { setMovementForm({...movementForm, type: 'expense'}); setShowMovementModal(true); }} className="px-3 py-2 bg-red-50 text-red-700 hover:bg-red-100 rounded-lg font-bold text-xs sm:text-sm transition-colors whitespace-nowrap">
+                - Gasto / Retiro
               </button>
-              <button onClick={() => { setMovementForm({...movementForm, type: 'income'}); setShowMovementModal(true); }} className="px-4 py-2 bg-blue-50 text-blue-700 hover:bg-blue-100 rounded-xl font-bold transition-colors">
-                + Registrar Ingreso Extra
+              <button onClick={() => { setMovementForm({...movementForm, type: 'income'}); setShowMovementModal(true); }} className="px-3 py-2 bg-blue-50 text-blue-700 hover:bg-blue-100 rounded-lg font-bold text-xs sm:text-sm transition-colors whitespace-nowrap">
+                + Ingreso Extra
               </button>
               <button onClick={() => setShowCloseModal(true)} className="px-6 py-2 bg-gray-900 text-white hover:bg-gray-800 rounded-xl font-bold shadow-md transition-colors ml-4">
                 Realizar Cierre de Caja
@@ -351,6 +425,119 @@ export const CashRegisterControl: React.FC<CashRegisterControlProps> = ({ report
             <div className="bg-gray-50 rounded-xl p-8 text-center border border-dashed border-gray-300">
               <p className="text-gray-500">No se han registrado retiros ni ingresos extras el día de hoy.</p>
             </div>
+          )}
+        </div>
+      </div>
+
+      {/* Reporte de Propinas por Garzón (Hoy / Semana / Mes) + Buscador de Compras de Clientes */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 pt-4 border-t border-gray-100">
+        <div className="bg-gray-50 rounded-xl border border-gray-200 p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-sm font-black text-gray-900">Reporte de Propinas por Garzón</h3>
+            <div className="flex items-center gap-1">
+              {([
+                { id: 'day', label: 'Hoy' },
+                { id: 'week', label: 'Semana' },
+                { id: 'month', label: 'Mes' },
+              ] as const).map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => setTipsPeriod(p.id)}
+                  className={`px-2.5 py-1 rounded-md text-xs font-bold transition ${
+                    tipsPeriod === p.id ? 'bg-orange-600 text-white' : 'bg-white text-gray-700 border border-gray-200 hover:bg-gray-100'
+                  }`}
+                >
+                  {p.label}
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={handleExportTipsExcel}
+                className="ml-1 px-2.5 py-1 rounded-md text-xs font-bold bg-emerald-600 text-white hover:bg-emerald-700 transition"
+              >
+                Excel
+              </button>
+            </div>
+          </div>
+
+          {tipsByWaiter.length === 0 ? (
+            <p className="text-xs text-gray-500 py-4 text-center">Sin propinas registradas en este período.</p>
+          ) : (
+            <div className="space-y-1.5 max-h-56 overflow-y-auto">
+              {tipsByWaiter.map((w) => (
+                <div key={w.name} className="flex items-center justify-between bg-white px-3 py-2 rounded-lg border border-gray-200 text-xs">
+                  <div>
+                    <span className="font-bold text-gray-900">{w.name}</span>
+                    <span className="text-gray-500 ml-2">({w.orders} ped. · Ventas ${w.sales.toLocaleString('es-CL')})</span>
+                  </div>
+                  <span className="font-black text-emerald-700 text-sm">${w.tips.toLocaleString('es-CL')}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="bg-gray-50 rounded-xl border border-gray-200 p-4 space-y-3">
+          <h3 className="text-sm font-black text-gray-900">Buscar Compra de Cliente (Por Fecha / WhatsApp / Nombre)</h3>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <input
+              type="text"
+              value={clientQuery}
+              onChange={(e) => setClientQuery(e.target.value)}
+              placeholder="Nombre, WhatsApp o Nº Pedido..."
+              className="px-3 py-2 rounded-lg border border-gray-300 bg-white text-xs focus:outline-none focus:border-orange-500"
+            />
+            <input
+              type="date"
+              value={clientDate}
+              onChange={(e) => setClientDate(e.target.value)}
+              className="px-3 py-2 rounded-lg border border-gray-300 bg-white text-xs focus:outline-none focus:border-orange-500"
+            />
+          </div>
+
+          {matchingClientOrders.length > 0 ? (
+            <div className="space-y-1.5 max-h-56 overflow-y-auto">
+              {matchingClientOrders.map((o) => (
+                <div key={o.id} className="flex items-center justify-between bg-white px-3 py-2 rounded-lg border border-gray-200 text-xs gap-2">
+                  <div className="min-w-0">
+                    <div className="font-bold text-gray-900 truncate">
+                      #{o.order_number} · {o.customer_name || 'Cliente'}
+                    </div>
+                    <div className="text-[11px] text-gray-500">
+                      {new Date(o.created_at).toLocaleString('es-CL')} · {o.customer_phone || 'Sin tel.'}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 flex-shrink-0">
+                    <span className="font-black text-orange-600">${Number(o.total || 0).toLocaleString('es-CL')}</span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        printTicket({
+                          header: 'HAZUKI POS',
+                          subHeader: 'COPIA DE COMPROBANTE',
+                          orderNumber: o.order_number,
+                          waiterName: o.customer_name,
+                          items: (o.order_items || []).map((it: any) => ({
+                            name: it.product?.name || it.product_name || 'Producto',
+                            quantity: it.quantity,
+                            price: Number(it.price || it.product?.price || 0),
+                          })),
+                          total: Number(o.total || 0),
+                        })
+                      }
+                      className="px-2 py-1 rounded bg-gray-900 text-white text-[11px] font-bold hover:bg-black"
+                    >
+                      Reimprimir
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="text-xs text-gray-500 py-4 text-center">
+              Escribe un nombre, WhatsApp o elige una fecha para consultar y reimprimir la compra del cliente.
+            </p>
           )}
         </div>
       </div>

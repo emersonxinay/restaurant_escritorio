@@ -1,9 +1,59 @@
 import { Router, Response } from 'express';
+import { Op, QueryTypes } from 'sequelize';
+import sequelize from '../config/database';
 import { Reservation } from '../models';
-import { authenticateToken, AuthRequest } from '../middleware/auth';
+import { authenticateToken, requireAdmin, AuthRequest } from '../middleware/auth';
 import { socketService } from '../services/socket';
 
 const router = Router();
+let settingsReady = false;
+
+async function ensureSettingsTable() {
+  if (settingsReady) return;
+  await sequelize.query(`
+    CREATE TABLE IF NOT EXISTS app_settings (
+      key TEXT PRIMARY KEY,
+      value TEXT NOT NULL
+    )
+  `);
+  settingsReady = true;
+}
+
+async function getMaxDailyReservations(): Promise<number> {
+  await ensureSettingsTable();
+  const rows = await sequelize.query<{ value: string }>(
+    `SELECT value FROM app_settings WHERE key = 'max_daily_reservations'`,
+    { type: QueryTypes.SELECT }
+  );
+  const parsed = Number(rows[0]?.value);
+  return Number.isFinite(parsed) && parsed >= 1 ? parsed : 3;
+}
+
+// GET /api/reservations/settings
+router.get('/settings', authenticateToken, async (_req: AuthRequest, res: Response) => {
+  try {
+    const max_daily_reservations = await getMaxDailyReservations();
+    res.json({ max_daily_reservations });
+  } catch (error: any) {
+    res.status(500).json({ message: error.message });
+  }
+});
+
+// PUT /api/reservations/settings
+router.put('/settings', authenticateToken, requireAdmin, async (req: AuthRequest, res: Response) => {
+  try {
+    await ensureSettingsTable();
+    const val = Math.max(1, Math.min(200, Math.floor(Number(req.body?.max_daily_reservations) || 3)));
+    await sequelize.query(
+      `INSERT INTO app_settings (key, value) VALUES ('max_daily_reservations', :val)
+       ON CONFLICT(key) DO UPDATE SET value = :val`,
+      { replacements: { val: String(val) }, type: QueryTypes.INSERT }
+    );
+    res.json({ max_daily_reservations: val });
+  } catch (error: any) {
+    res.status(500).json({ message: error.message });
+  }
+});
 
 // POST /api/reservations
 router.post('/', authenticateToken, async (req: AuthRequest, res: Response) => {
@@ -12,6 +62,28 @@ router.post('/', authenticateToken, async (req: AuthRequest, res: Response) => {
 
     if (!name || !email || !date || !time || !people) {
       res.status(400).json({ message: 'All required fields must be provided' });
+      return;
+    }
+
+    // Verificar límite diario de reservas configurado por el administrador (por defecto 3 por día)
+    const maxDaily = await getMaxDailyReservations();
+    const targetDay = new Date(date);
+    const startOfDay = new Date(targetDay);
+    startOfDay.setHours(0, 0, 0, 0);
+    const endOfDay = new Date(targetDay);
+    endOfDay.setHours(23, 59, 59, 999);
+
+    const dailyCount = await Reservation.count({
+      where: {
+        date: { [Op.between]: [startOfDay, endOfDay] },
+        status: { [Op.in]: ['pending', 'confirmed'] }
+      }
+    });
+
+    if (dailyCount >= maxDaily) {
+      res.status(409).json({
+        message: `Se alcanzó el límite máximo de ${maxDaily} reservas para esta fecha. Por favor elige otro día.`
+      });
       return;
     }
 

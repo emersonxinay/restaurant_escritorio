@@ -80,7 +80,7 @@ export default function CashierDashboard() {
   const [mixedCardAmount, setMixedCardAmount] = useState<string>('');
   const [mixedCardType, setMixedCardType] = useState<'debit' | 'credit'>('debit');
 
-  const [activeTab, setActiveTab] = useState<'payments' | 'reports' | 'approve' | 'history' | 'pos'>('payments');
+  const [activeTab, setActiveTab] = useState<'payments' | 'reports' | 'approve' | 'history' | 'pos'>('pos');
   const [searchQuery, setSearchQuery] = useState('');
 
   // Compute derived state from global orders
@@ -439,7 +439,7 @@ export default function CashierDashboard() {
                 title={isMuted ? 'Activar sonido' : 'Silenciar sonido'}
                 className={`px-3 py-1.5 rounded-full font-bold text-xs whitespace-nowrap transition ${isMuted ? 'bg-red-100 text-red-700' : 'bg-gray-200 text-gray-700 hover:bg-gray-300'}`}
               >
-                {isMuted ? '🔇 Silencio' : '🔊 Sonido'}
+                {isMuted ? 'Silencio' : 'Sonido'}
               </button>
             </div>
             <div className="flex flex-wrap items-center gap-1.5 bg-white rounded-xl p-1.5 shadow-sm border border-gray-200">

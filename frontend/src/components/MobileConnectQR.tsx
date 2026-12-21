@@ -54,7 +54,7 @@ export default function MobileConnectQR() {
         type="button"
         onClick={handleOpen}
         title="Conectar iPhone / Android por QR en red local"
-        className="fixed bottom-4 right-4 z-40 flex items-center gap-2 rounded-full bg-orange-500 px-4 py-2.5 text-sm font-semibold text-white shadow-lg transition hover:bg-orange-600"
+        className="fixed bottom-4 left-4 z-40 flex items-center gap-2 rounded-full bg-orange-500 px-4 py-2.5 text-sm font-semibold text-white shadow-lg transition hover:bg-orange-600"
       >
         <Smartphone className="h-4 w-4" />
         <span>QR Móvil</span>

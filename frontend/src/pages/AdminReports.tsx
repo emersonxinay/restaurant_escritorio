@@ -1,5 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { cashierAPI } from '../services/cashierService';
+import api from '../lib/api';
 import * as xlsx from 'xlsx';
 
 export default function AdminReports() {
@@ -8,13 +9,21 @@ export default function AdminReports() {
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
   });
   const [closes, setCloses] = useState<any[]>([]);
+  const [orders, setOrders] = useState<any[]>([]);
+  const [salesRange, setSalesRange] = useState<'today' | 'week' | 'month' | 'date'>('today');
+  const [exactDate, setExactDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [salesSearch, setSalesSearch] = useState('');
   const [loading, setLoading] = useState(false);
 
   const fetchCloses = async () => {
     try {
       setLoading(true);
-      const data = await cashierAPI.getMonthlyCloses(month);
-      setCloses(data);
+      const [closesData, ordersRes] = await Promise.all([
+        cashierAPI.getMonthlyCloses(month),
+        api.get('/orders').catch(() => ({ data: [] })),
+      ]);
+      setCloses(closesData);
+      setOrders(ordersRes.data?.orders || ordersRes.data || []);
     } catch (error) {
       console.error('Error fetching closes:', error);
     } finally {
@@ -25,6 +34,64 @@ export default function AdminReports() {
   useEffect(() => {
     fetchCloses();
   }, [month]);
+
+  const filteredSales = useMemo(() => {
+    const now = new Date();
+    const startOfToday = new Date(now);
+    startOfToday.setHours(0, 0, 0, 0);
+
+    const q = salesSearch.trim().toLowerCase();
+
+    return orders.filter((o) => {
+      if (o.status === 'cancelled') return false;
+      const d = new Date(o.created_at);
+      let inRange = false;
+      if (salesRange === 'today') inRange = d >= startOfToday;
+      else if (salesRange === 'week') {
+        const s = new Date(startOfToday);
+        s.setDate(s.getDate() - 7);
+        inRange = d >= s;
+      } else if (salesRange === 'month') {
+        const s = new Date(startOfToday);
+        s.setDate(s.getDate() - 30);
+        inRange = d >= s;
+      } else {
+        inRange = String(o.created_at || '').startsWith(exactDate);
+      }
+      if (!inRange) return false;
+      if (!q) return true;
+      return (
+        String(o.order_number || '').toLowerCase().includes(q) ||
+        String(o.customer_name || '').toLowerCase().includes(q) ||
+        String(o.customer_phone || '').toLowerCase().includes(q) ||
+        String(o.waiter?.name || o.waiter?.username || '').toLowerCase().includes(q) ||
+        (o.table_id ? `mesa ${o.table_id}`.includes(q) : false)
+      );
+    });
+  }, [orders, salesRange, exactDate, salesSearch]);
+
+  const periodTotalSales = filteredSales.reduce((sum, o) => sum + Number(o.total || 0), 0);
+  const periodPaidCount = filteredSales.filter((o) => o.payment_status === 'paid').length;
+  const periodTips = filteredSales.reduce((sum, o) => sum + Number(o.tip_amount || 0), 0);
+  const avgTicket = filteredSales.length > 0 ? Math.round(periodTotalSales / filteredSales.length) : 0;
+
+  const handleExportSalesExcel = () => {
+    if (filteredSales.length === 0) return;
+    const rows = filteredSales.map((o) => ({
+      Pedido: o.order_number,
+      Fecha: new Date(o.created_at).toLocaleString('es-CL'),
+      Cliente: o.customer_name || 'Cliente',
+      Tipo: o.delivery_type === 'dine_in' ? `Mesa ${o.table_id || ''}` : o.delivery_type,
+      Garzon: o.waiter?.name || o.waiter?.username || 'Caja / Admin',
+      EstadoPago: o.payment_status === 'paid' ? 'Pagado' : o.payment_status === 'partial' ? 'Parcial' : 'Pendiente',
+      Propina: Number(o.tip_amount || 0),
+      Total: Number(o.total || 0),
+    }));
+    const ws = xlsx.utils.json_to_sheet(rows);
+    const wb = xlsx.utils.book_new();
+    xlsx.utils.book_append_sheet(wb, ws, 'Ventas');
+    xlsx.writeFile(wb, `ventas_${salesRange}_${exactDate}.xlsx`);
+  };
 
   const handleExportExcel = () => {
     if (closes.length === 0) return alert("No hay datos para exportar");
@@ -59,11 +126,133 @@ export default function AdminReports() {
   const totalDifference = closes.reduce((sum, c) => sum + Number(c.difference), 0);
 
   return (
-    <div className="p-6 md:p-8 max-w-7xl mx-auto space-y-8">
+    <div className="p-4 sm:p-6 max-w-7xl mx-auto space-y-8">
+      {/* Ventas en vivo e Historial de Ventas */}
+      <div className="bg-white rounded-2xl border border-gray-200 shadow-sm p-5 space-y-5">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div>
+            <h1 className="text-2xl font-black text-gray-900">Ventas del Día e Historial</h1>
+            <p className="text-xs text-gray-500">Resumen en vivo de todos los pedidos y ventas cobradas</p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {([
+              { id: 'today', label: 'Hoy' },
+              { id: 'week', label: '7 días' },
+              { id: 'month', label: '30 días' },
+              { id: 'date', label: 'Fecha' },
+            ] as const).map((r) => (
+              <button
+                key={r.id}
+                type="button"
+                onClick={() => setSalesRange(r.id)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition ${
+                  salesRange === r.id ? 'bg-orange-600 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                }`}
+              >
+                {r.label}
+              </button>
+            ))}
+            {salesRange === 'date' && (
+              <input
+                type="date"
+                value={exactDate}
+                onChange={(e) => setExactDate(e.target.value)}
+                className="px-2.5 py-1.5 rounded-lg border border-gray-300 text-xs"
+              />
+            )}
+            <button
+              type="button"
+              onClick={handleExportSalesExcel}
+              className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition"
+            >
+              Exportar Ventas Excel
+            </button>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <div className="rounded-xl border border-gray-200 p-4 bg-gray-50">
+            <p className="text-xs font-bold uppercase text-gray-500">Ventas Totales</p>
+            <p className="text-2xl font-black text-orange-600 mt-1">${periodTotalSales.toLocaleString('es-CL')}</p>
+          </div>
+          <div className="rounded-xl border border-gray-200 p-4 bg-gray-50">
+            <p className="text-xs font-bold uppercase text-gray-500">Pedidos ({periodPaidCount} pagados)</p>
+            <p className="text-2xl font-black text-gray-900 mt-1">{filteredSales.length}</p>
+          </div>
+          <div className="rounded-xl border border-gray-200 p-4 bg-gray-50">
+            <p className="text-xs font-bold uppercase text-gray-500">Propinas</p>
+            <p className="text-2xl font-black text-emerald-700 mt-1">${periodTips.toLocaleString('es-CL')}</p>
+          </div>
+          <div className="rounded-xl border border-gray-200 p-4 bg-gray-50">
+            <p className="text-xs font-bold uppercase text-gray-500">Ticket Promedio</p>
+            <p className="text-2xl font-black text-gray-900 mt-1">${avgTicket.toLocaleString('es-CL')}</p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <input
+            type="text"
+            value={salesSearch}
+            onChange={(e) => setSalesSearch(e.target.value)}
+            placeholder="Buscar rápido por Nº pedido (ej. 009), cliente, mesa, WhatsApp o garzón..."
+            className="w-full px-3.5 py-2 rounded-xl border border-gray-300 text-sm focus:outline-none focus:border-orange-500"
+          />
+          {salesSearch && (
+            <button
+              type="button"
+              onClick={() => setSalesSearch('')}
+              className="px-3 py-2 rounded-xl bg-gray-100 hover:bg-gray-200 text-xs font-bold text-gray-700"
+            >
+              Limpiar
+            </button>
+          )}
+        </div>
+
+        <div className="overflow-x-auto max-h-80 overflow-y-auto border border-gray-200 rounded-xl">
+          <table className="w-full text-left text-xs">
+            <thead className="bg-gray-50 text-gray-600 uppercase font-bold sticky top-0">
+              <tr>
+                <th className="px-3 py-2.5">Pedido</th>
+                <th className="px-3 py-2.5">Fecha / Hora</th>
+                <th className="px-3 py-2.5">Cliente / Mesa</th>
+                <th className="px-3 py-2.5">Garzón</th>
+                <th className="px-3 py-2.5">Pago</th>
+                <th className="px-3 py-2.5 text-right">Propina</th>
+                <th className="px-3 py-2.5 text-right">Total</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-gray-100">
+              {filteredSales.map((o) => (
+                <tr key={o.id} className="hover:bg-gray-50">
+                  <td className="px-3 py-2 font-bold text-gray-900">{o.order_number}</td>
+                  <td className="px-3 py-2 text-gray-600">{new Date(o.created_at).toLocaleString('es-CL')}</td>
+                  <td className="px-3 py-2 text-gray-800">{o.customer_name || (o.table_id ? `Mesa ${o.table_id}` : 'Cliente')}</td>
+                  <td className="px-3 py-2 text-gray-600">{o.waiter?.name || o.waiter?.username || 'Caja / Admin'}</td>
+                  <td className="px-3 py-2">
+                    <span className={`px-2 py-0.5 rounded-full font-bold text-[10px] ${
+                      o.payment_status === 'paid' ? 'bg-emerald-100 text-emerald-700' : o.payment_status === 'partial' ? 'bg-blue-100 text-blue-700' : 'bg-amber-100 text-amber-800'
+                    }`}>
+                      {o.payment_status === 'paid' ? 'Pagado' : o.payment_status === 'partial' ? 'Parcial' : 'Pendiente'}
+                    </span>
+                  </td>
+                  <td className="px-3 py-2 text-right font-semibold text-emerald-700">${Number(o.tip_amount || 0).toLocaleString('es-CL')}</td>
+                  <td className="px-3 py-2 text-right font-black text-gray-900">${Number(o.total || 0).toLocaleString('es-CL')}</td>
+                </tr>
+              ))}
+              {filteredSales.length === 0 && (
+                <tr>
+                  <td colSpan={7} className="px-3 py-6 text-center text-gray-400">No hay ventas registradas en este período.</td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div>
-          <h1 className="text-3xl font-black text-gray-900 tracking-tight">Cierres de Caja</h1>
-          <p className="text-gray-500 font-medium mt-1">Historial y cuadratura mensual</p>
+          <h2 className="text-2xl font-black text-gray-900 tracking-tight">Cierres de Caja Mensuales</h2>
+          <p className="text-gray-500 text-sm font-medium mt-1">Historial y cuadratura mensual</p>
         </div>
 
         <div className="flex gap-4 items-center">
