@@ -15,7 +15,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        platform: [macos-latest, windows-latest, ubuntu-latest]
+        include:
+          - platform: macos-latest
+            args: '--target universal-apple-darwin'
+          - platform: windows-latest
+            args: ''
+          - platform: ubuntu-latest
+            args: ''
     runs-on: ${{ matrix.platform }}
 
     steps:
@@ -96,6 +102,6 @@ jobs:
           tagName: app-v__VERSION__
           releaseName: "Hazuki POS v__VERSION__"
           releaseBody: "Descarga e instala la última versión de Hazuki POS."
-          releaseDraft: true
+          releaseDraft: false
           prerelease: false
-          args: ''
+          args: ${{ matrix.args }}
