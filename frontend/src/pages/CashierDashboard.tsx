@@ -1,5 +1,6 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import api from '../lib/api';
+import { socket } from '../lib/socket';
 import { Icon, Icons } from '../utils/icons';
 import { CashierReport, cashierAPI } from '../services/cashierService';
 import { CashRegisterControl } from '../components/CashRegisterControl';
@@ -125,6 +126,56 @@ export default function CashierDashboard() {
       return () => clearTimeout(timer);
     }
   }, [historySearchQuery]);
+
+  const [cashierAlerts, setCashierAlerts] = useState<Array<{ id: number; title: string; detail: string; tone: 'orange' | 'blue' | 'emerald' }>>([]);
+
+  const pushCashierAlert = (title: string, detail: string, tone: 'orange' | 'blue' | 'emerald') => {
+    const id = Date.now() + Math.floor(Math.random() * 1000);
+    setCashierAlerts((prev) => [{ id, title, detail, tone }, ...prev].slice(0, 4));
+    setTimeout(() => {
+      setCashierAlerts((prev) => prev.filter((a) => a.id !== id));
+    }, 6000);
+  };
+
+  useEffect(() => {
+    const handleNewOrder = (order: any) => {
+      const origin = order?.table_id ? `Mesa ${order.table_id}` : order?.delivery_type === 'delivery' ? 'Delivery' : 'Para Llevar';
+      const who = order?.waiter?.name || order?.customer_name || 'Mesero';
+      playNotificationSound();
+      pushCashierAlert(
+        `Nuevo pedido #${order?.order_number || order?.id || ''}`,
+        `${origin} · Registrado por ${who}`,
+        'orange'
+      );
+      fetchOrders();
+    };
+
+    const handleOrderUpdated = (order: any) => {
+      const statusLabels: Record<string, string> = {
+        confirmed: 'Recibido en Cocina / Barra',
+        preparing: 'En preparación en Cocina / Barra',
+        ready: 'Listo para entregar',
+        delivered: 'Entregado en mesa',
+      };
+      const label = statusLabels[order?.status];
+      if (label) {
+        const origin = order?.table_id ? `Mesa ${order.table_id}` : order?.delivery_type === 'delivery' ? 'Delivery' : 'Para Llevar';
+        pushCashierAlert(
+          `Pedido #${order?.order_number || order?.id || ''} · ${origin}`,
+          label,
+          order?.status === 'ready' || order?.status === 'delivered' ? 'emerald' : 'blue'
+        );
+      }
+      fetchOrders();
+    };
+
+    socket.on('new_order', handleNewOrder);
+    socket.on('order_updated', handleOrderUpdated);
+    return () => {
+      socket.off('new_order', handleNewOrder);
+      socket.off('order_updated', handleOrderUpdated);
+    };
+  }, [playNotificationSound]);
 
   // Update selected order reference when orders change (e.g. from websockets)
   useEffect(() => {
@@ -427,6 +478,34 @@ export default function CashierDashboard() {
   return (
     <MainLayout>
       <div className="min-h-screen bg-gray-50 py-3 sm:py-4">
+        {cashierAlerts.length > 0 && (
+          <div className="fixed top-20 right-4 z-50 flex flex-col gap-2 w-80 max-w-[calc(100vw-2rem)]">
+            {cashierAlerts.map((alert) => (
+              <div
+                key={alert.id}
+                className={`rounded-xl shadow-lg border px-4 py-3 bg-white flex items-start justify-between gap-2 ${
+                  alert.tone === 'orange'
+                    ? 'border-l-4 border-l-orange-600 border-gray-200'
+                    : alert.tone === 'emerald'
+                    ? 'border-l-4 border-l-emerald-600 border-gray-200'
+                    : 'border-l-4 border-l-blue-600 border-gray-200'
+                }`}
+              >
+                <div className="min-w-0">
+                  <p className="text-xs font-black text-gray-900 truncate">{alert.title}</p>
+                  <p className="text-xs text-gray-600 mt-0.5">{alert.detail}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setCashierAlerts((prev) => prev.filter((a) => a.id !== alert.id))}
+                  className="text-gray-400 hover:text-gray-700 text-xs font-bold shrink-0"
+                >
+                  ×
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
         <div className="max-w-7xl mx-auto px-2.5 sm:px-4">
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 mb-4">
             <div className="flex items-center justify-between lg:justify-start gap-3">
