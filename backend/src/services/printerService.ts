@@ -1,4 +1,11 @@
 import net from 'net';
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+import { execFile } from 'child_process';
+import { promisify } from 'util';
+
+const execFileAsync = promisify(execFile);
 
 export interface TicketItem {
   name: string;
@@ -8,7 +15,9 @@ export interface TicketItem {
 }
 
 export interface PrintTicketPayload {
-  host: string;
+  connectionType?: 'network' | 'usb';
+  deviceName?: string;
+  host?: string;
   port?: number;
   paperWidth?: 58 | 80;
   openDrawer?: boolean;
@@ -153,4 +162,119 @@ export function sendToNetworkPrinter(host: string, data: Buffer, port = 9100, ti
       });
     });
   });
+}
+
+function pickRecommendedThermalPrinter(printers: string[]): string | null {
+  if (!printers.length) return null;
+  const patterns = [/pos-?5890/i, /pos-?58/i, /58mm/i, /thermal/i, /receipt/i, /xp-?58/i, /gp-?58/i, /pos/i];
+  for (const pattern of patterns) {
+    const found = printers.find((name) => pattern.test(name));
+    if (found) return found;
+  }
+  return printers[0];
+}
+
+export async function listSystemPrinters(): Promise<{ printers: string[]; recommendedPrinter: string | null }> {
+  try {
+    if (process.platform === 'win32') {
+      const { stdout } = await execFileAsync('powershell.exe', [
+        '-NoProfile',
+        '-Command',
+        'Get-Printer | Select-Object -ExpandProperty Name',
+      ], { timeout: 4000 });
+      const printers = stdout
+        .split(/\r?\n/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+      return { printers, recommendedPrinter: pickRecommendedThermalPrinter(printers) };
+    } else {
+      const { stdout } = await execFileAsync('lpstat', ['-p'], { timeout: 3000 });
+      const printers = stdout
+        .split(/\r?\n/)
+        .map((line) => {
+          const match = line.match(/^printer\s+(\S+)/i);
+          return match ? match[1] : '';
+        })
+        .filter(Boolean);
+      return { printers, recommendedPrinter: pickRecommendedThermalPrinter(printers) };
+    }
+  } catch {
+    return { printers: [], recommendedPrinter: null };
+  }
+}
+
+export async function sendToUsbSystemPrinter(deviceName: string | undefined, data: Buffer): Promise<string> {
+  let target = deviceName?.trim();
+  if (!target) {
+    const { recommendedPrinter } = await listSystemPrinters();
+    target = recommendedPrinter || '';
+  }
+  if (!target) {
+    throw new Error('No se detectó ninguna impresora USB instalada (POS-5890F). Conéctala y verifica el driver.');
+  }
+
+  const tmpFile = path.join(os.tmpdir(), `hazuki-ticket-${Date.now()}-${Math.random().toString(36).slice(2)}.bin`);
+  fs.writeFileSync(tmpFile, data);
+
+  try {
+    if (process.platform === 'win32') {
+      const psScript = `
+$printerName = '${target.replace(/'/g, "''")}'
+$filePath = '${tmpFile.replace(/'/g, "''")}'
+$bytes = [System.IO.File]::ReadAllBytes($filePath)
+$code = @"
+using System;
+using System.Runtime.InteropServices;
+public class RawPrinterHelper {
+  [StructLayout(LayoutKind.Sequential, CharSet=CharSet.Ansi)]
+  public class DOCINFOA {
+    [MarshalAs(UnmanagedType.LPStr)] public string pDocName;
+    [MarshalAs(UnmanagedType.LPStr)] public string pOutputFile;
+    [MarshalAs(UnmanagedType.LPStr)] public string pDataType;
+  }
+  [DllImport("winspool.Drv", EntryPoint="OpenPrinterA", SetLastError=true, CharSet=CharSet.Ansi)]
+  public static extern bool OpenPrinter(string szPrinter, out IntPtr hPrinter, IntPtr pd);
+  [DllImport("winspool.Drv", SetLastError=true)]
+  public static extern bool ClosePrinter(IntPtr hPrinter);
+  [DllImport("winspool.Drv", EntryPoint="StartDocPrinterA", SetLastError=true, CharSet=CharSet.Ansi)]
+  public static extern bool StartDocPrinter(IntPtr hPrinter, Int32 level, [In, MarshalAs(UnmanagedType.LPStruct)] DOCINFOA di);
+  [DllImport("winspool.Drv", SetLastError=true)]
+  public static extern bool EndDocPrinter(IntPtr hPrinter);
+  [DllImport("winspool.Drv", SetLastError=true)]
+  public static extern bool StartPagePrinter(IntPtr hPrinter);
+  [DllImport("winspool.Drv", SetLastError=true)]
+  public static extern bool EndPagePrinter(IntPtr hPrinter);
+  [DllImport("winspool.Drv", SetLastError=true)]
+  public static extern bool WritePrinter(IntPtr hPrinter, byte[] pBytes, Int32 dwCount, out Int32 dwWritten);
+  public static bool SendBytes(string szPrinterName, byte[] bytes) {
+    IntPtr hPrinter;
+    if (!OpenPrinter(szPrinterName, out hPrinter, IntPtr.Zero)) return false;
+    var di = new DOCINFOA { pDocName = "Hazuki Ticket", pDataType = "RAW" };
+    bool ok = false;
+    if (StartDocPrinter(hPrinter, 1, di)) {
+      if (StartPagePrinter(hPrinter)) {
+        int written;
+        ok = WritePrinter(hPrinter, bytes, bytes.Length, out written);
+        EndPagePrinter(hPrinter);
+      }
+      EndDocPrinter(hPrinter);
+    }
+    ClosePrinter(hPrinter);
+    return ok;
+  }
+}
+"@
+Add-Type -TypeDefinition $code -Language CSharp
+if (-not [RawPrinterHelper]::SendBytes($printerName, $bytes)) {
+  throw "No se pudo escribir en la impresora $printerName"
+}
+`;
+      await execFileAsync('powershell.exe', ['-NoProfile', '-Command', psScript], { timeout: 6000 });
+    } else {
+      await execFileAsync('lp', ['-d', target, '-o', 'raw', tmpFile], { timeout: 5000 });
+    }
+    return target;
+  } finally {
+    try { fs.unlinkSync(tmpFile); } catch { /* ignore */ }
+  }
 }

@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Printer, CheckCircle2, AlertCircle, Wifi, Bluetooth, Monitor } from 'lucide-react';
+import { useState, useEffect } from 'react';
+import { Printer, CheckCircle2, AlertCircle, Wifi, Bluetooth, Monitor, Usb, RefreshCw } from 'lucide-react';
 import {
   PrinterConfig,
   PrinterConnectionType,
@@ -9,6 +9,7 @@ import {
   savePrinterConfig,
   getSavedTicketTemplate,
   saveTicketTemplate,
+  listUsbPrinters,
   printTicket,
 } from '../services/printer';
 import api from '../lib/api';
@@ -49,6 +50,27 @@ export default function AdminPrintersConfig() {
   const [ticketTpl, setTicketTpl] = useState<TicketTemplateConfig>(() => getSavedTicketTemplate());
   const [tplSavedMsg, setTplSavedMsg] = useState<string | null>(null);
   const [currency, setCurrency] = useState<CurrencyCode>(() => getSavedCurrency());
+  const [usbPrinters, setUsbPrinters] = useState<string[]>([]);
+  const [loadingUsb, setLoadingUsb] = useState(false);
+
+  const detectUsbPrinters = async () => {
+    setLoadingUsb(true);
+    try {
+      const { printers, recommendedPrinter } = await listUsbPrinters();
+      setUsbPrinters(printers);
+      if (recommendedPrinter && !config.deviceName) {
+        const next = { ...config, deviceName: recommendedPrinter };
+        setConfig(next);
+        savePrinterConfig(next, station);
+      }
+    } finally {
+      setLoadingUsb(false);
+    }
+  };
+
+  useEffect(() => {
+    detectUsbPrinters();
+  }, []);
 
   const handleSelectCurrency = (code: CurrencyCode) => {
     setCurrency(code);
@@ -92,21 +114,39 @@ export default function AdminPrintersConfig() {
     savePrinterConfig(config, station);
 
     try {
-      if (config.type === 'network') {
+      if (config.type === 'usb') {
+        const res = await api.post('/printers/test', {
+          connectionType: 'usb',
+          deviceName: config.deviceName || undefined,
+          paperWidth: config.paperWidth || 58,
+          openDrawer: config.openDrawer ?? false,
+          header: ticketTpl.businessName || 'HAZUKI POS',
+        });
+        setStatus({
+          type: 'success',
+          text: res.data?.message || 'Todo está bien: la prueba se imprimió bien y correctamente.',
+        });
+      } else if (config.type === 'network') {
         if (!config.host) {
           setStatus({ type: 'error', text: 'Ingresa la dirección IP de la impresora (ej. 192.168.1.200).' });
           return;
         }
-        await api.post('/printers/test', {
+        const res = await api.post('/printers/test', {
+          connectionType: 'network',
           host: config.host.trim(),
           port: config.port || 9100,
           paperWidth: config.paperWidth,
           openDrawer: config.openDrawer ?? false,
+          header: ticketTpl.businessName || 'HAZUKI POS',
+        });
+        setStatus({
+          type: 'success',
+          text: res.data?.message || 'Todo está bien: la prueba se imprimió bien y correctamente.',
         });
       } else {
-        await printTicket(
+        const msg = await printTicket(
           {
-            header: 'HAZUKI POS',
+            header: ticketTpl.businessName || 'HAZUKI POS',
             subHeader: `Prueba de Impresora (${config.paperWidth}mm)`,
             items: [{ name: 'Prueba de ticket termico', quantity: 1, price: 0 }],
             total: 0,
@@ -114,8 +154,8 @@ export default function AdminPrintersConfig() {
           },
           config
         );
+        setStatus({ type: 'success', text: msg });
       }
-      setStatus({ type: 'success', text: 'Ticket de prueba enviado correctamente.' });
     } catch (err: any) {
       setStatus({
         type: 'error',
@@ -127,9 +167,10 @@ export default function AdminPrintersConfig() {
   };
 
   const connectionOptions: Array<{ id: PrinterConnectionType; label: string; desc: string; icon: any }> = [
+    { id: 'usb', label: 'USB Directo (POS-5890F)', desc: 'Impresión directa 58/80mm sin diálogo (Mac/Win + Móvil)', icon: Usb },
     { id: 'network', label: 'Red LAN / Wi-Fi', desc: 'Epson, Star, Bixolon, 3nStar (Puerto 9100)', icon: Wifi },
     { id: 'bluetooth', label: 'Bluetooth Móvil', desc: 'Impresoras portátiles 58/80mm', icon: Bluetooth },
-    { id: 'system', label: 'USB / Sistema', desc: 'Impresora instalada en Mac, Windows o AirPrint', icon: Monitor },
+    { id: 'system', label: 'Diálogo del Sistema', desc: 'Ventana de impresión del navegador', icon: Monitor },
   ];
 
   return (
@@ -190,6 +231,40 @@ export default function AdminPrintersConfig() {
             })}
           </div>
         </div>
+
+        {config.type === 'usb' && (
+          <div className="p-4 rounded-xl bg-orange-50/60 border border-orange-200 space-y-2">
+            <div className="flex items-center justify-between">
+              <label className="block text-xs font-bold text-gray-700">Impresora USB Detectada (POS-5890F)</label>
+              <button
+                type="button"
+                onClick={detectUsbPrinters}
+                disabled={loadingUsb}
+                className="text-xs font-bold text-orange-600 hover:underline flex items-center gap-1"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${loadingUsb ? 'animate-spin' : ''}`} />
+                {loadingUsb ? 'Detectando...' : 'Detectar ahora'}
+              </button>
+            </div>
+            <select
+              value={config.deviceName || ''}
+              onChange={(e) => setConfig({ ...config, deviceName: e.target.value })}
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white focus:outline-none focus:border-orange-500"
+            >
+              {usbPrinters.length === 0 && (
+                <option value="">Auto-detectar impresora térmica USB (POS-5890F)</option>
+              )}
+              {usbPrinters.map((name) => (
+                <option key={name} value={name}>
+                  {name}
+                </option>
+              ))}
+            </select>
+            <p className="text-[11px] text-gray-600">
+              Imprime directo por USB sin diálogos tanto desde este equipo (Windows/macOS) como desde celulares conectados por QR.
+            </p>
+          </div>
+        )}
 
         {config.type === 'network' && (
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 p-4 rounded-xl bg-gray-50 border border-gray-200">

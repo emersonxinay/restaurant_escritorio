@@ -74,12 +74,34 @@ router.get('/:id/active-order', authenticateToken, requireRole(['admin', 'waiter
 // PATCH /api/tables/:id/status
 router.patch('/:id/status', authenticateToken, requireRole(['admin', 'waiter', 'cashier']), async (req: AuthRequest, res: Response) => {
   try {
-    const { status } = req.body;
+    const { status, force } = req.body;
     const table = await Table.findByPk(req.params.id);
     if (!table) {
-      res.status(404).json({ message: 'Table not found' });
+      res.status(404).json({ message: 'Mesa no encontrada' });
       return;
     }
+
+    // Reglas de liberación segura de mesa (Casos A, B y C)
+    if (status === 'available') {
+      const activeOrders = await Order.findAll({
+        where: {
+          table_id: table.id,
+          status: { [Op.ne]: 'cancelled' },
+          payment_status: { [Op.ne]: 'paid' }
+        }
+      });
+
+      if (activeOrders.length > 0) {
+        const canForce = (req.user?.role === 'admin' || req.user?.role === 'cashier') && force === true;
+        if (!canForce) {
+          res.status(409).json({
+            message: 'No se puede liberar la mesa: tiene pedidos activos en Cocina/Barra. Primero deben ser rechazados desde KDS o cobrados en Caja.'
+          });
+          return;
+        }
+      }
+    }
+
     table.status = status;
     await table.save();
     res.json(table);

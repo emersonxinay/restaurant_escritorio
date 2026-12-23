@@ -6,11 +6,15 @@ import { socketService } from '../services/socket';
 
 const router = Router();
 
-// Helper to get local date boundaries
+// Helper to get local date boundaries (parses YYYY-MM-DD in local time, not UTC)
 const getDayBoundaries = (dateStr?: string | any) => {
-  const targetDate = dateStr ? new Date(dateStr as string) : new Date();
-  if (isNaN(targetDate.getTime())) {
-    targetDate.setTime(new Date().getTime());
+  let targetDate = new Date();
+  if (typeof dateStr === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(dateStr.trim())) {
+    const [y, m, d] = dateStr.trim().split('-').map(Number);
+    targetDate = new Date(y, m - 1, d);
+  } else if (dateStr) {
+    const parsed = new Date(dateStr as string);
+    if (!isNaN(parsed.getTime())) targetDate = parsed;
   }
   const startOfDay = new Date(targetDate);
   startOfDay.setHours(0, 0, 0, 0);
@@ -24,9 +28,31 @@ router.get('/reports/today', authenticateToken, requireRole(['cashier', 'admin']
   try {
     const { startOfDay, endOfDay } = getDayBoundaries(req.query.date);
 
+    let dailyClose = await DailyClose.findOne({ where: { date: startOfDay } });
+    if (!dailyClose && !req.query.date) {
+      // If shift was opened before midnight and is still open, use the active open shift
+      dailyClose = await DailyClose.findOne({
+        where: { status: 'open' },
+        order: [['date', 'DESC']],
+      });
+    }
+
+    const effectiveDate = dailyClose ? new Date(dailyClose.date) : startOfDay;
+    effectiveDate.setHours(0, 0, 0, 0);
+
+    // If the shift is currently open, include all payments from shift start through NOW (handles after-midnight sales)
+    const rangeStart =
+      dailyClose?.status === 'open' && (dailyClose as any).created_at
+        ? new Date(Math.min(effectiveDate.getTime(), new Date((dailyClose as any).created_at).getTime()))
+        : effectiveDate;
+    const rangeEnd =
+      dailyClose?.status === 'open'
+        ? new Date(Math.max(endOfDay.getTime(), Date.now()))
+        : endOfDay;
+
     const payments = await Payment.findAll({
       where: {
-        created_at: { [Op.gte]: startOfDay, [Op.lte]: endOfDay },
+        created_at: { [Op.gte]: rangeStart, [Op.lte]: rangeEnd },
         status: 'completed'
       }
     });
@@ -65,9 +91,8 @@ router.get('/reports/today', authenticateToken, requireRole(['cashier', 'admin']
       mixed: payments.filter(p => p.method === 'mixed').reduce((sum, p) => sum + Number(p.amount), 0),
     };
 
-    const dailyClose = await DailyClose.findOne({ where: { date: startOfDay } });
     const movements = await CashMovement.findAll({ 
-      where: { date: startOfDay },
+      where: { date: effectiveDate },
       order: [['created_at', 'ASC']],
       include: [{ model: User, as: 'creator', attributes: ['name'] }]
     });
@@ -76,13 +101,13 @@ router.get('/reports/today', authenticateToken, requireRole(['cashier', 'admin']
     const previousClose = await DailyClose.findOne({
       where: { 
         status: 'closed',
-        date: { [Op.lt]: startOfDay }
+        date: { [Op.lt]: effectiveDate }
       },
       order: [['date', 'DESC']]
     });
 
     res.json({
-      date: startOfDay,
+      date: effectiveDate,
       is_closed: dailyClose?.status === 'closed',
       is_open: dailyClose?.status === 'open',
       daily_close: dailyClose,

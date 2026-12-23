@@ -41,6 +41,13 @@ export default function WaiterDashboard() {
   const [selectedOrder, setSelectedOrder] = useState<any>(null);
   const [showPaymentModal, setShowPaymentModal] = useState(false);
   const [posModalTableId, setPosModalTableId] = useState<number | null>(null);
+  const [posModalMode, setPosModalMode] = useState<'dine_in' | 'to_go'>('dine_in');
+  const [posModalOpen, setPosModalOpen] = useState(false);
+  const [waiterToast, setWaiterToast] = useState<string | null>(null);
+  const showWaiterToast = (msg: string) => {
+    setWaiterToast(msg);
+    setTimeout(() => setWaiterToast(null), 3000);
+  };
 
   // Derived state
   const allOrders = globalOrders;
@@ -127,24 +134,37 @@ export default function WaiterDashboard() {
 
   return (
     <MainLayout>
-      <div className="min-h-screen bg-gray-50 py-8">
-        <div className="max-w-7xl mx-auto px-4">
-          <div className="flex justify-between items-center mb-8">
-            <div>
-              <h1 className="text-3xl font-black text-gray-900 flex items-center gap-3">
-                <Icon icon={Icons.users} size="lg" className="text-orange-600" />
-                Hola, {user?.name || user?.username}
-              </h1>
-              <p className="text-gray-500 mt-1">Panel de Control de Mesero</p>
-            </div>
-            <div className="flex items-center gap-4">
+      <div className="min-h-screen bg-gray-50 py-4 sm:py-8 pb-24 lg:pb-8">
+        <div className="max-w-7xl mx-auto px-3 sm:px-4">
+          <div className="flex flex-col lg:flex-row lg:justify-between lg:items-center gap-3 mb-5 sm:mb-8">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h1 className="text-2xl sm:text-3xl font-black text-gray-900 flex items-center gap-2">
+                  <Icon icon={Icons.users} size="md" className="text-orange-600" />
+                  Hola, {user?.name || user?.username}
+                </h1>
+                <p className="text-xs sm:text-sm text-gray-500 mt-0.5">Panel de Control de Mesero</p>
+              </div>
               <button 
                 onClick={toggleMute}
-                className={`px-4 py-2 rounded-full font-bold text-sm ${isMuted ? 'bg-red-100 text-red-700' : 'bg-gray-200 text-gray-700'}`}
+                className={`px-3 py-1.5 rounded-lg font-bold text-xs sm:text-sm shrink-0 border ${isMuted ? 'bg-red-50 text-red-700 border-red-200' : 'bg-white text-gray-700 border-gray-200'}`}
               >
-                {isMuted ? '🔇 Silenciado' : '🔊 Sonido'}
+                {isMuted ? 'Audio: Silenciado' : 'Audio: Activo'}
               </button>
-              <div className="flex bg-white rounded-lg p-1 shadow-sm border border-gray-200">
+            </div>
+            <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+              <button
+                onClick={() => {
+                  setPosModalMode('to_go');
+                  setPosModalTableId(null);
+                  setPosModalOpen(true);
+                }}
+                className="w-full sm:w-auto bg-orange-600 hover:bg-orange-700 text-white font-bold px-4 py-2.5 rounded-xl shadow-sm transition flex items-center justify-center gap-2 text-sm"
+              >
+                <Icon icon={Icons.plus} size="sm" />
+                Pedido Para Llevar / Rápido
+              </button>
+              <div className="hidden lg:flex bg-white rounded-lg p-1 shadow-sm border border-gray-200">
               <button 
                 onClick={() => setActiveTab('approve')}
                 className={`px-4 py-2 rounded-md font-medium text-sm transition-colors relative ${activeTab === 'approve' ? 'bg-orange-100 text-orange-700' : 'text-gray-600 hover:bg-gray-50'}`}
@@ -285,7 +305,7 @@ export default function WaiterDashboard() {
                   </h3>
                   <div className="space-y-3">
                     {allOrders.filter(o => o.status === 'pending' || o.status === 'confirmed').map(order => (
-                      <div key={order.id} className="bg-white p-3 rounded shadow-sm border-l-4 border-yellow-400 cursor-pointer hover:shadow-md transition" onClick={() => navigate('/order-confirmation/' + order.id)}>
+                      <div key={order.id} className="bg-white p-3 rounded shadow-sm border-l-4 border-yellow-400 cursor-pointer hover:shadow-md transition" onClick={() => setSelectedOrder(order)}>
                         <div className="font-bold flex justify-between items-start">
                           <span>{order.delivery_type === 'dine_in' ? `Mesa ${order.table_id}` : order.delivery_type === 'delivery' ? 'Delivery' : 'Retiro'}</span>
                           <span className="text-[10px] font-normal bg-gray-100 text-gray-600 px-1.5 py-0.5 rounded flex items-center gap-1 border border-gray-200 truncate max-w-[100px]" title={order.waiter?.name || order.customer_name || 'Desconocido'}>
@@ -355,7 +375,7 @@ export default function WaiterDashboard() {
                   </h3>
                   <div className="space-y-3">
                     {allOrders.filter(o => o.status === 'preparing').map(order => (
-                      <div key={order.id} className="bg-white p-3 rounded shadow-sm border-l-4 border-blue-400 cursor-pointer hover:shadow-md transition" onClick={() => navigate('/order-confirmation/' + order.id)}>
+                      <div key={order.id} className="bg-white p-3 rounded shadow-sm border-l-4 border-blue-400 cursor-pointer hover:shadow-md transition" onClick={() => setSelectedOrder(order)}>
                         <div className="font-bold flex justify-between items-start">
                           <span>{order.delivery_type === 'dine_in' ? `Mesa ${order.table_id}` : order.delivery_type === 'delivery' ? 'Delivery' : 'Retiro'}</span>
                           <span className="text-[10px] font-normal bg-gray-100 text-gray-600 px-1.5 py-0.5 rounded flex items-center gap-1 border border-gray-200 truncate max-w-[100px]" title={order.waiter?.name || order.customer_name || 'Desconocido'}>
@@ -417,7 +437,7 @@ export default function WaiterDashboard() {
                   </h3>
                   <div className="space-y-3">
                     {allOrders.filter(o => o.status === 'ready').map(order => (
-                      <div key={order.id} className="bg-white p-3 rounded shadow-sm border-l-4 border-green-500 relative cursor-pointer hover:shadow-md transition" onClick={() => navigate('/order-confirmation/' + order.id)}>
+                      <div key={order.id} className="bg-white p-3 rounded shadow-sm border-l-4 border-green-500 relative cursor-pointer hover:shadow-md transition" onClick={() => setSelectedOrder(order)}>
                         <div className="font-bold flex justify-between items-start">
                           <span>{order.delivery_type === 'dine_in' ? `Mesa ${order.table_id}` : order.delivery_type === 'delivery' ? 'Delivery' : 'Retiro'}</span>
                           <span className="text-[10px] font-normal bg-gray-100 text-gray-600 px-1.5 py-0.5 rounded flex items-center gap-1 border border-gray-200 truncate max-w-[100px]" title={order.waiter?.name || order.customer_name || 'Desconocido'}>
@@ -830,10 +850,21 @@ export default function WaiterDashboard() {
                 )}
 
                 <button
-                  onClick={() => navigate(`/order-confirmation/${selectedOrder.id}`)}
-                  className="min-h-[46px] bg-gray-900 hover:bg-black text-white font-bold py-2.5 px-3 rounded-xl text-sm transition"
+                  onClick={() => {
+                    const tId = selectedOrder.table_id;
+                    setSelectedOrder(null);
+                    if (tId) {
+                      setPosModalMode('dine_in');
+                      setPosModalTableId(tId);
+                    } else {
+                      setPosModalMode('to_go');
+                      setPosModalTableId(null);
+                      setPosModalOpen(true);
+                    }
+                  }}
+                  className="min-h-[46px] bg-orange-600 hover:bg-orange-700 text-white font-bold py-2.5 px-3 rounded-xl text-sm transition shadow-md"
                 >
-                  Precuenta / Recibo
+                  Agregar Platos
                 </button>
               </div>
             </div>
@@ -841,34 +872,47 @@ export default function WaiterDashboard() {
         );
       })()}
 
-      {posModalTableId && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[110] flex items-center justify-center p-2 sm:p-4">
-          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-6xl max-h-[94vh] flex flex-col overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-gray-200 flex items-center justify-between bg-gray-50">
+      {(posModalOpen || posModalTableId !== null) && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[110] flex items-center justify-center p-0 sm:p-4">
+          <div className="bg-white rounded-none sm:rounded-2xl shadow-2xl w-full max-w-6xl h-[100dvh] sm:h-auto sm:max-h-[94vh] flex flex-col overflow-hidden">
+            <div className="px-3 py-2 sm:px-5 sm:py-3.5 border-b border-gray-200 flex items-center justify-between bg-gray-50 shrink-0">
               <div>
-                <h2 className="text-lg font-black text-gray-900">Tomar Pedido · Mesa {posModalTableId}</h2>
-                <p className="text-xs text-gray-500">Agrega platos, cobra o envía directo a Cocina/Barra sin salir del Mapa de Mesas.</p>
+                <h2 className="text-base sm:text-lg font-black text-gray-900">
+                  {posModalTableId ? `Mesa ${posModalTableId} · Tomar Pedido` : 'Pedido Para Llevar / Rápido'}
+                </h2>
+                <p className="hidden sm:block text-xs text-gray-500">Agrega platos, cobra o envía directo a Cocina/Barra sin salir del panel.</p>
               </div>
               <button
                 type="button"
                 onClick={() => {
+                  setPosModalOpen(false);
                   setPosModalTableId(null);
                   fetchData();
                 }}
-                className="px-3.5 py-1.5 rounded-lg bg-gray-200 hover:bg-gray-300 text-gray-800 font-bold text-sm transition"
+                className="px-3 py-1 sm:px-3.5 sm:py-1.5 rounded-lg bg-gray-200 hover:bg-gray-300 text-gray-800 font-bold text-xs sm:text-sm transition"
               >
                 Cerrar
               </button>
             </div>
-            <div className="p-3 sm:p-4 overflow-y-auto flex-1">
+            <div className="p-2 sm:p-4 overflow-y-auto flex-1">
               <CashierPOS
-                initialTableId={posModalTableId}
+                initialTableId={posModalTableId || undefined}
+                initialDeliveryType={posModalTableId ? 'dine_in' : posModalMode}
                 onOrderCompleted={() => {
+                  setPosModalOpen(false);
+                  setPosModalTableId(null);
                   fetchData();
+                  showWaiterToast('Pedido enviado e impreso correctamente.');
                 }}
               />
             </div>
           </div>
+        </div>
+      )}
+
+      {waiterToast && (
+        <div className="fixed bottom-20 lg:bottom-6 left-1/2 -translate-x-1/2 z-[120] bg-gray-900 text-white px-4 py-2.5 rounded-xl shadow-xl text-xs sm:text-sm font-bold">
+          {waiterToast}
         </div>
       )}
 

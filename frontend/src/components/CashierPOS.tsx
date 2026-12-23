@@ -4,14 +4,15 @@ import api from '../lib/api';
 import { Icon, Icons } from '../utils/icons';
 import DeliveryMap from './DeliveryMap';
 import { cashierAPI } from '../services/cashierService';
-import { printTicket, getSavedPrinterConfig } from '../services/printer';
+import { printTicket, getSavedPrinterConfig, getEffectivePrinterConfig } from '../services/printer';
 
 interface CashierPOSProps {
   initialTableId?: number | null;
+  initialDeliveryType?: 'to_go' | 'pickup' | 'delivery' | 'dine_in';
   onOrderCompleted?: () => void;
 }
 
-export default function CashierPOS({ initialTableId, onOrderCompleted }: CashierPOSProps = {}) {
+export default function CashierPOS({ initialTableId, initialDeliveryType, onOrderCompleted }: CashierPOSProps = {}) {
   const [searchParams] = useSearchParams();
   const tableFromUrl = initialTableId || Number(searchParams.get('table')) || null;
 
@@ -36,14 +37,16 @@ export default function CashierPOS({ initialTableId, onOrderCompleted }: Cashier
   
   const [customerName, setCustomerName] = useState<string>(() => initialDraft?.customerName || '');
   const [customerPhone, setCustomerPhone] = useState<string>(() => initialDraft?.customerPhone || '');
-  const [deliveryType, setDeliveryType] = useState<string>(() => (tableFromUrl ? 'dine_in' : initialDraft?.deliveryType || 'pickup'));
+  const [deliveryType, setDeliveryType] = useState<string>(() => (initialDeliveryType || (tableFromUrl ? 'dine_in' : initialDraft?.deliveryType || 'pickup')));
 
   useEffect(() => {
     if (tableFromUrl) {
       setDeliveryType('dine_in');
       setSelectedTableId(tableFromUrl);
+    } else if (initialDeliveryType) {
+      setDeliveryType(initialDeliveryType);
     }
-  }, [tableFromUrl]);
+  }, [tableFromUrl, initialDeliveryType]);
   const [deliveryAddress, setDeliveryAddress] = useState(() => {
     try {
       const raw = localStorage.getItem('hazuki_restaurant_origin');
@@ -218,10 +221,33 @@ export default function CashierPOS({ initialTableId, onOrderCompleted }: Cashier
       };
       const res = await api.post('/orders', orderData);
       const newOrder = res.data.order || res.data;
+
+      // Imprimir comanda automáticamente en Cocina/Barra (o en Caja si no hay impresora en cocina/barra)
+      try {
+        const printerCfg = getEffectivePrinterConfig('cocina');
+        if (printerCfg.type === 'usb' || (printerCfg.type === 'network' && printerCfg.host)) {
+          await printTicket(
+            {
+              header: 'COMANDA COCINA / BARRA',
+              subHeader: deliveryType === 'dine_in' && selectedTableId ? `MESA ${selectedTableId}` : 'PARA LLEVAR',
+              orderNumber: newOrder.order_number || newOrder.id,
+              tableName: selectedTableId ? `Mesa ${selectedTableId}` : undefined,
+              waiterName: customerName.trim() || undefined,
+              items: cart.map((i) => ({ name: i.name, quantity: i.quantity, price: Number(i.price), notes: i.notes })),
+              total: subtotal,
+              footer: notes.trim() || '--- FIN COMANDA ---',
+            },
+            printerCfg
+          );
+        }
+      } catch {
+        // No bloquear el envío si la impresora está apagada
+      }
+
       localStorage.removeItem('hazuki_cashier_draft');
       setCart([]);
       setNotes('');
-      showToast('success', `Pedido ${newOrder.order_number || `#${newOrder.id}`} enviado a Cocina/Barra (pago al final).`);
+      showToast('success', `Pedido ${newOrder.order_number || `#${newOrder.id}`} enviado e impreso.`);
       if (onOrderCompleted) onOrderCompleted();
     } catch (err: any) {
       showToast('warning', err?.response?.data?.message || 'Error al enviar el pedido a Cocina/Barra.');
@@ -441,27 +467,67 @@ export default function CashierPOS({ initialTableId, onOrderCompleted }: Cashier
     setShowCustomerHistory(false);
   };
 
+  const [mobilePosTab, setMobilePosTab] = useState<'menu' | 'cart'>('menu');
+
   if (loading) return <div className="p-8 text-center"><Icon icon={Icons.spinner} className="animate-spin mx-auto text-orange-500 mb-2" size="lg" />Cargando...</div>;
 
+  const totalCartItems = cart.reduce((acc, item) => acc + item.quantity, 0);
+  const cartSubtotalPreview = cart.reduce((acc, item) => acc + item.price * item.quantity, 0);
+
   return (
-    <div className="flex flex-col md:flex-row gap-6 h-[calc(100vh-140px)]">
+    <div className="flex flex-col md:flex-row gap-2 md:gap-6 h-[calc(100dvh-76px)] md:h-[calc(100vh-140px)] min-h-[480px]">
+      {/* Switcher móvil rápido: Menú vs Pedido */}
+      <div className="grid grid-cols-2 gap-1.5 md:hidden bg-gray-100 p-1 rounded-xl shrink-0">
+        <button
+          type="button"
+          onClick={() => setMobilePosTab('menu')}
+          className={`py-2 px-2 rounded-lg text-xs font-bold transition ${
+            mobilePosTab === 'menu'
+              ? 'bg-orange-600 text-white shadow'
+              : 'bg-white text-gray-700 border border-gray-200'
+          }`}
+        >
+          Menú
+        </button>
+        <button
+          type="button"
+          onClick={() => setMobilePosTab('cart')}
+          className={`py-2 px-2 rounded-lg text-xs font-bold transition flex items-center justify-center gap-1 ${
+            mobilePosTab === 'cart'
+              ? 'bg-orange-600 text-white shadow'
+              : 'bg-white text-gray-700 border border-gray-200'
+          }`}
+        >
+          <span>Pedido</span>
+          {totalCartItems > 0 && (
+            <span className={`text-[11px] px-1.5 py-0.5 rounded-full font-black ${
+              mobilePosTab === 'cart' ? 'bg-white text-orange-600' : 'bg-orange-600 text-white'
+            }`}>
+              {totalCartItems} · ${cartSubtotalPreview.toLocaleString('es-CL')}
+            </span>
+          )}
+        </button>
+      </div>
+
       {/* Catálogo */}
-      <div className="flex-1 flex flex-col bg-white rounded-lg shadow-sm border overflow-hidden">
+      <div className={`${mobilePosTab === 'menu' ? 'flex' : 'hidden'} md:flex flex-1 min-h-0 flex-col bg-white rounded-lg shadow-sm border overflow-hidden`}>
         {/* Búsqueda */}
-        <div className="p-4 border-b bg-white">
+        <div className="p-2 sm:p-3 border-b bg-white">
           <div className="relative">
             <input
               type="text"
-              placeholder="Buscar producto por nombre o descripción..."
+              placeholder="Buscar producto..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-10 pr-4 py-2 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-orange-500"
+              className="w-full pl-8 pr-8 py-1.5 rounded-lg border border-gray-300 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-orange-500"
             />
-            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400">🔍</span>
+            <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400">
+              <Icon icon={Icons.search} size="sm" />
+            </span>
             {searchQuery && (
               <button 
                 onClick={() => setSearchQuery('')}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 font-bold"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 font-bold text-xs"
               >
                 ✕
               </button>
@@ -470,12 +536,12 @@ export default function CashierPOS({ initialTableId, onOrderCompleted }: Cashier
         </div>
 
         {/* Categories */}
-        <div className="flex overflow-x-auto gap-2 p-4 border-b bg-gray-50 hide-scrollbar">
+        <div className="flex overflow-x-auto gap-1.5 p-2 border-b bg-gray-50 hide-scrollbar">
           <button
             onClick={() => setSelectedCategory(null)}
-            className={`px-4 py-2 rounded-full whitespace-nowrap font-semibold transition-colors ${
+            className={`px-2.5 py-1 rounded-full whitespace-nowrap text-xs font-semibold transition-colors ${
               selectedCategory === null
-                ? 'bg-orange-500 text-white shadow-md'
+                ? 'bg-orange-500 text-white shadow-sm'
                 : 'bg-white text-gray-700 hover:bg-orange-50 border border-gray-200'
             }`}
           >
@@ -485,9 +551,9 @@ export default function CashierPOS({ initialTableId, onOrderCompleted }: Cashier
             <button
               key={cat.id}
               onClick={() => setSelectedCategory(cat.id)}
-              className={`px-4 py-2 rounded-full whitespace-nowrap font-medium transition-colors ${
+              className={`px-2.5 py-1 rounded-full whitespace-nowrap text-xs font-medium transition-colors ${
                 selectedCategory === cat.id 
-                  ? 'bg-orange-500 text-white shadow-md' 
+                  ? 'bg-orange-500 text-white shadow-sm' 
                   : 'bg-white text-gray-600 border hover:bg-orange-50'
               }`}
             >
@@ -496,35 +562,86 @@ export default function CashierPOS({ initialTableId, onOrderCompleted }: Cashier
           ))}
         </div>
         
-        {/* Products Grid */}
-        <div className="flex-1 overflow-y-auto p-4 bg-gray-100">
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-            {filteredProducts.map(product => (
+        {/* Products Grid (Listado compacto en móvil, tarjetas en escritorio) */}
+        <div className="flex-1 overflow-y-auto p-2.5 sm:p-4 bg-gray-100">
+          <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-4 gap-2 md:gap-4">
+            {filteredProducts.map(product => {
+              const inCartQty = cart.find(i => i.id === product.id)?.quantity || 0;
+              return (
               <div 
                 key={product.id}
                 onClick={() => addToCart(product)}
-                className="bg-white rounded-lg shadow-sm hover:shadow-md border border-gray-100 overflow-hidden cursor-pointer flex flex-col active:scale-95 transition-transform"
+                className={`relative bg-white rounded-xl md:rounded-lg shadow-sm hover:shadow-md border overflow-hidden cursor-pointer flex flex-row-reverse md:flex-col items-center md:items-stretch p-2.5 md:p-0 gap-3 md:gap-0 active:scale-[0.98] transition-transform ${
+                  inCartQty > 0 ? 'border-orange-500 ring-1 ring-orange-400 bg-orange-50/20 md:bg-white' : 'border-gray-200 md:border-gray-100'
+                }`}
               >
-                <div className="aspect-square bg-gray-50 flex items-center justify-center p-4">
+                {inCartQty > 0 && (
+                  <span className="absolute top-1.5 right-1.5 z-10 bg-orange-600 text-white text-xs font-black min-w-[22px] h-5.5 px-1.5 rounded-full flex items-center justify-center shadow">
+                    {inCartQty}
+                  </span>
+                )}
+                <div className="w-14 h-14 md:w-full md:h-auto md:aspect-square rounded-lg md:rounded-none bg-gray-50 flex items-center justify-center p-1 md:p-4 shrink-0 overflow-hidden">
                   {product.image_url ? (
-                    <img src={product.image_url} alt={product.name} className="w-full h-full object-contain" />
+                    <img src={product.image_url} alt={product.name} className="w-full h-full object-cover md:object-contain rounded md:rounded-none" />
                   ) : (
-                    <Icon icon={Icons.image} className="w-12 h-12 text-gray-300" />
+                    <Icon icon={Icons.image} className="w-7 h-7 md:w-12 md:h-12 text-gray-300" />
                   )}
                 </div>
-                <div className="p-3 border-t bg-white flex flex-col justify-between flex-1">
-                  <span className="font-bold text-gray-800 text-sm leading-tight line-clamp-2">{product.name}</span>
-                  <span className="text-orange-600 font-semibold mt-1">${product.price.toLocaleString('es-CL')}</span>
+                <div className="flex-1 min-w-0 md:p-3 md:border-t md:bg-white flex flex-col justify-between">
+                  <span className="font-bold text-gray-900 text-sm leading-snug md:line-clamp-2">{product.name}</span>
+                  <span className="text-orange-600 font-extrabold text-sm mt-1">${product.price.toLocaleString('es-CL')}</span>
                 </div>
               </div>
-            ))}
+              );
+            })}
           </div>
         </div>
+
+        {/* Barra rápida móvil directa desde el Menú (menos clicks) */}
+        {cart.length > 0 && (
+          <div className="md:hidden border-t bg-white p-2.5 shadow-[0_-4px_12px_rgba(0,0,0,0.08)] shrink-0 space-y-2">
+            <div className="flex items-center justify-between gap-2 text-xs">
+              <div className="truncate text-gray-700 font-medium flex-1">
+                {cart.map(i => `${i.quantity}x ${i.name}`).join(' · ')}
+              </div>
+              <span className="font-black text-orange-600 shrink-0 text-sm">
+                ${cartSubtotalPreview.toLocaleString('es-CL')}
+              </span>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setMobilePosTab('cart')}
+                className="py-2 px-3 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-800 font-bold text-xs"
+              >
+                Ver / Editar ({totalCartItems})
+              </button>
+              {deliveryType === 'dine_in' ? (
+                <button
+                  type="button"
+                  onClick={handleSendWithoutPayment}
+                  disabled={submitting}
+                  className="py-2 px-3 rounded-lg bg-orange-600 hover:bg-orange-700 text-white font-bold text-xs disabled:opacity-50"
+                >
+                  Enviar a Cocina
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setMobilePosTab('cart')}
+                  className="py-2 px-3 rounded-lg bg-green-600 hover:bg-green-700 text-white font-bold text-xs"
+                >
+                  Cobrar Ahora
+                </button>
+              )}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Carrito y Formulario */}
-      <div className="w-full md:w-[480px] lg:w-[540px] xl:w-[580px] bg-white rounded-lg shadow-sm border flex flex-col flex-shrink-0">
-        <div className="p-4 border-b bg-gray-50 flex justify-between items-center">
+      <div className={`${mobilePosTab === 'cart' ? 'flex' : 'hidden'} md:flex flex-1 md:flex-none min-h-0 w-full md:w-[480px] lg:w-[540px] xl:w-[580px] bg-white rounded-lg shadow-sm border flex-col flex-shrink-0`}>
+        <div className="hidden md:flex p-4 border-b bg-gray-50 justify-between items-center">
           <h2 className="font-bold text-lg text-gray-800">Nuevo Pedido</h2>
           <span className="bg-orange-100 text-orange-800 text-xs font-bold px-2 py-1 rounded-full">{cart.length} items</span>
         </div>
@@ -544,27 +661,27 @@ export default function CashierPOS({ initialTableId, onOrderCompleted }: Cashier
         <div className="flex-1 overflow-y-auto p-4">
           {/* Opciones de pedido */}
           <div className="space-y-4 mb-6">
-            <div className="flex bg-gray-100 p-1 rounded-lg">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 bg-gray-100 p-1.5 rounded-xl">
               <button 
-                className={`flex-1 py-1.5 text-sm font-medium rounded-md transition-colors ${deliveryType === 'to_go' ? 'bg-white shadow text-purple-700' : 'text-gray-600'}`}
+                className={`py-2 px-2 text-xs sm:text-sm font-bold rounded-lg transition-colors whitespace-nowrap ${deliveryType === 'to_go' ? 'bg-white shadow text-orange-600' : 'text-gray-600'}`}
                 onClick={() => setDeliveryType('to_go')}
               >
                 Para Llevar
               </button>
               <button 
-                className={`flex-1 py-1.5 text-sm font-medium rounded-md transition-colors ${deliveryType === 'pickup' ? 'bg-white shadow text-purple-700' : 'text-gray-600'}`}
+                className={`py-2 px-2 text-xs sm:text-sm font-bold rounded-lg transition-colors whitespace-nowrap ${deliveryType === 'pickup' ? 'bg-white shadow text-orange-600' : 'text-gray-600'}`}
                 onClick={() => setDeliveryType('pickup')}
               >
                 Retiro
               </button>
               <button 
-                className={`flex-1 py-1.5 text-sm font-medium rounded-md transition-colors ${deliveryType === 'delivery' ? 'bg-white shadow text-purple-700' : 'text-gray-600'}`}
+                className={`py-2 px-2 text-xs sm:text-sm font-bold rounded-lg transition-colors whitespace-nowrap ${deliveryType === 'delivery' ? 'bg-white shadow text-orange-600' : 'text-gray-600'}`}
                 onClick={() => setDeliveryType('delivery')}
               >
                 Delivery
               </button>
               <button 
-                className={`flex-1 py-1.5 text-sm font-medium rounded-md transition-colors ${deliveryType === 'dine_in' ? 'bg-white shadow text-purple-700' : 'text-gray-600'}`}
+                className={`py-2 px-2 text-xs sm:text-sm font-bold rounded-lg transition-colors whitespace-nowrap ${deliveryType === 'dine_in' ? 'bg-white shadow text-orange-600' : 'text-gray-600'}`}
                 onClick={() => setDeliveryType('dine_in')}
               >
                 Mesa
@@ -601,19 +718,23 @@ export default function CashierPOS({ initialTableId, onOrderCompleted }: Cashier
               </div>
             )}
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <div>
-                <label className="block text-xs font-semibold text-gray-600 mb-1">Cliente</label>
+                <label className="block text-xs font-semibold text-gray-600 mb-1">
+                  Cliente {deliveryType === 'dine_in' && <span className="text-gray-400 font-normal">(opcional)</span>}
+                </label>
                 <input 
                   type="text" 
                   value={customerName}
                   onChange={e => setCustomerName(e.target.value)}
-                  className="w-full border rounded p-2 text-sm focus:ring-1 focus:ring-orange-500 outline-none" 
+                  className="w-full border rounded px-2.5 py-1.5 text-sm focus:ring-1 focus:ring-orange-500 outline-none" 
                   placeholder="Nombre..."
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-gray-600 mb-1">WhatsApp / Teléfono</label>
+                <label className="block text-xs font-semibold text-gray-600 mb-1">
+                  WhatsApp / Teléfono {deliveryType === 'dine_in' && <span className="text-gray-400 font-normal">(opcional)</span>}
+                </label>
                 <div className="flex gap-2">
                   <input 
                     type="tel"
@@ -630,7 +751,7 @@ export default function CashierPOS({ initialTableId, onOrderCompleted }: Cashier
                         else handleSearchCustomer();
                       }
                     }}
-                    className="w-full border rounded p-2 text-sm focus:ring-1 focus:ring-orange-500 outline-none" 
+                    className="w-full border rounded px-2.5 py-1.5 text-sm focus:ring-1 focus:ring-orange-500 outline-none" 
                     placeholder="Ej. 987654321"
                   />
                   <button
@@ -669,21 +790,59 @@ export default function CashierPOS({ initialTableId, onOrderCompleted }: Cashier
                   <button
                     type="button"
                     onClick={() => setShowDeliveryMapModal(true)}
-                    className="flex-1 min-w-[160px] py-2.5 px-3 rounded-xl bg-orange-600 hover:bg-orange-700 text-white font-bold text-xs sm:text-sm shadow-sm transition"
+                    className="flex-1 min-w-[160px] py-2 px-3 rounded-lg bg-orange-600 hover:bg-orange-700 text-white font-bold text-xs sm:text-sm shadow-sm transition"
                   >
-                    {deliveryAddress ? 'Cambiar Dirección en Mapa' : 'Seleccionar Dirección en Mapa'}
+                    {deliveryAddress ? 'Ubicar en Mapa' : 'Seleccionar en Mapa'}
                   </button>
-                  {deliveryLat && deliveryLng && (
+                  {(deliveryLat && deliveryLng) || deliveryAddress ? (
                     <a
-                      href={`https://www.google.com/maps/dir/?api=1&destination=${deliveryLat},${deliveryLng}`}
+                      href={
+                        deliveryLat && deliveryLng
+                          ? `https://www.google.com/maps/dir/?api=1&destination=${deliveryLat},${deliveryLng}`
+                          : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(deliveryAddress)}`
+                      }
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="py-2.5 px-3 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold text-xs sm:text-sm border border-blue-200 transition"
-                      title="Abrir ruta exacta en Google Maps"
+                      className="py-2 px-3 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs sm:text-sm transition"
+                      title="Abrir en Google Maps"
                     >
                       Google Maps
                     </a>
-                  )}
+                  ) : null}
+                </div>
+
+                {/* Formulario editable directo si el mapa no ubica la dirección */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 bg-gray-50 p-2.5 rounded-lg border border-gray-200">
+                  <div className="sm:col-span-2">
+                    <label className="block text-[11px] font-bold text-gray-600 mb-1">
+                      Dirección de Entrega (editable directo)
+                    </label>
+                    <input
+                      type="text"
+                      value={deliveryAddress}
+                      onChange={(e) => {
+                        setDeliveryAddress(e.target.value);
+                        if (e.target.value.trim().length >= 3) {
+                          setIsDeliveryValid(true);
+                        }
+                      }}
+                      placeholder="Ej: Av. Quilín 6957, Peñalolén..."
+                      className="w-full border border-gray-300 rounded px-2.5 py-1.5 text-xs sm:text-sm bg-white focus:outline-none focus:ring-1 focus:ring-orange-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-gray-600 mb-1">
+                      Tarifa Delivery ($)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      step={500}
+                      value={deliveryFee}
+                      onChange={(e) => setDeliveryFee(Math.max(0, Number(e.target.value) || 0))}
+                      className="w-full border border-gray-300 rounded px-2.5 py-1.5 text-xs sm:text-sm bg-white focus:outline-none focus:ring-1 focus:ring-orange-500"
+                    />
+                  </div>
                 </div>
 
                 {showDeliveryMapModal && (
@@ -792,18 +951,18 @@ export default function CashierPOS({ initialTableId, onOrderCompleted }: Cashier
             {cart.length === 0 ? (
               <p className="text-sm text-gray-400 text-center py-4">Agrega productos del catálogo</p>
             ) : (
-              <div className="space-y-3">
+              <div className="space-y-2">
                 {cart.map(item => (
-                  <div key={item.id} className="flex flex-col bg-gray-50 p-2 rounded border border-gray-100">
-                    <div className="flex justify-between items-center">
-                      <div className="flex-1 pr-2">
-                        <div className="font-semibold text-sm line-clamp-1">{item.name}</div>
-                        <div className="text-orange-600 text-xs mt-0.5">
+                  <div key={item.id} className="flex flex-col bg-gray-50 p-2 rounded-lg border border-gray-200">
+                    <div className="flex justify-between items-start gap-2">
+                      <div className="flex-1 min-w-0">
+                        <div className="font-bold text-xs text-gray-900 leading-snug">{item.name}</div>
+                        <div className="text-orange-600 text-[11px] mt-0.5">
                           <span className="text-gray-500 font-medium">${item.price.toLocaleString('es-CL')} x {item.quantity}</span> 
                           <span className="font-bold ml-1">= ${(item.price * item.quantity).toLocaleString('es-CL')}</span>
                         </div>
                       </div>
-                      <div className="flex items-center gap-2 bg-white rounded border border-gray-200">
+                      <div className="flex items-center gap-1.5 bg-white rounded border border-gray-200 shrink-0">
                         <button onClick={() => updateQuantity(item.id, -1)} className="px-2 py-1 text-gray-600 hover:bg-gray-100 rounded-l">-</button>
                         <span className="text-sm font-bold min-w-[20px] text-center">{item.quantity}</span>
                         <button onClick={() => updateQuantity(item.id, 1)} className="px-2 py-1 text-gray-600 hover:bg-gray-100 rounded-r">+</button>
@@ -845,20 +1004,20 @@ export default function CashierPOS({ initialTableId, onOrderCompleted }: Cashier
           </div>
           
           {deliveryType === 'dine_in' ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
                 onClick={handleSendWithoutPayment}
                 disabled={submitting}
-                className="w-full bg-orange-600 hover:bg-orange-700 text-white font-bold py-3 px-3 rounded-lg flex items-center justify-center gap-2 transition-colors disabled:opacity-50 text-sm"
+                className="w-full bg-orange-600 hover:bg-orange-700 text-white font-bold py-2.5 sm:py-3 px-2 sm:px-3 rounded-lg flex items-center justify-center gap-1.5 transition-colors disabled:opacity-50 text-xs sm:text-sm"
               >
-                Enviar a Cocina (Pagar al final)
+                Enviar a Cocina
               </button>
               <button
                 type="button"
                 onClick={handleOpenPayment}
                 disabled={submitting}
-                className="w-full bg-green-600 hover:bg-green-700 text-white font-bold py-3 px-3 rounded-lg flex items-center justify-center gap-2 transition-colors disabled:opacity-50 text-sm"
+                className="w-full bg-green-600 hover:bg-green-700 text-white font-bold py-2.5 sm:py-3 px-2 sm:px-3 rounded-lg flex items-center justify-center gap-1.5 transition-colors disabled:opacity-50 text-xs sm:text-sm"
               >
                 <Icon icon={Icons.check} className="w-4 h-4" />
                 Cobrar Ahora

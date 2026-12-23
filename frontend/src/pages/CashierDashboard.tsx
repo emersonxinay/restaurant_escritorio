@@ -426,26 +426,39 @@ export default function CashierDashboard() {
 
   return (
     <MainLayout>
-      <div className="min-h-screen bg-gray-50 py-4">
-        <div className="max-w-7xl mx-auto px-4">
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 mb-5">
+      <div className="min-h-screen bg-gray-50 py-3 sm:py-4">
+        <div className="max-w-7xl mx-auto px-2.5 sm:px-4">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 mb-4">
             <div className="flex items-center justify-between lg:justify-start gap-3">
-              <h1 className="text-2xl font-black text-gray-900 flex items-center gap-2 whitespace-nowrap">
+              <h1 className="text-xl sm:text-2xl font-black text-gray-900 flex items-center gap-2 whitespace-nowrap">
                 <Icon icon={Icons.creditCard} size="md" className="text-orange-600" />
                 Caja POS
               </h1>
               <button
                 onClick={toggleMute}
                 title={isMuted ? 'Activar sonido' : 'Silenciar sonido'}
-                className={`px-3 py-1.5 rounded-full font-bold text-xs whitespace-nowrap transition ${isMuted ? 'bg-red-100 text-red-700' : 'bg-gray-200 text-gray-700 hover:bg-gray-300'}`}
+                className={`px-3 py-1.5 rounded-lg font-bold text-xs whitespace-nowrap transition border ${isMuted ? 'bg-red-50 text-red-700 border-red-200' : 'bg-white text-gray-700 border-gray-200 hover:bg-gray-100'}`}
               >
-                {isMuted ? 'Silencio' : 'Sonido'}
+                {isMuted ? 'Audio: Silenciado' : 'Audio: Activo'}
               </button>
             </div>
-            <div className="flex flex-wrap items-center gap-1.5 bg-white rounded-xl p-1.5 shadow-sm border border-gray-200">
+            <div className="flex items-center gap-1.5 bg-white rounded-xl p-1.5 shadow-sm border border-gray-200 overflow-x-auto w-full lg:w-auto">
+              <button
+                onClick={() => setActiveTab('payments')}
+                className={`px-3 py-2 rounded-lg font-semibold text-xs sm:text-sm whitespace-nowrap transition-colors shrink-0 ${activeTab === 'payments' ? 'bg-orange-600 text-white shadow-sm' : 'text-gray-700 hover:bg-gray-100'}`}
+              >
+                Por Cobrar
+              </button>
+              <button 
+                onClick={() => setActiveTab('pos')}
+                className={`px-3 py-2 rounded-lg font-semibold text-xs sm:text-sm whitespace-nowrap transition-colors shrink-0 flex items-center gap-1.5 ${activeTab === 'pos' ? 'bg-emerald-600 text-white shadow-sm' : 'bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100'}`}
+              >
+                <Icon icon={Icons.plus} size="sm" />
+                Nuevo Pedido
+              </button>
               <button
                 onClick={() => setActiveTab('approve')}
-                className={`px-3.5 py-2 rounded-lg font-semibold text-xs sm:text-sm whitespace-nowrap transition-colors relative ${activeTab === 'approve' ? 'bg-orange-600 text-white shadow-sm' : 'text-gray-700 hover:bg-gray-100'}`}
+                className={`px-3 py-2 rounded-lg font-semibold text-xs sm:text-sm whitespace-nowrap transition-colors relative shrink-0 ${activeTab === 'approve' ? 'bg-orange-600 text-white shadow-sm' : 'text-gray-700 hover:bg-gray-100'}`}
               >
                 Aprobar
                 {ordersToApprove.length > 0 && (
@@ -455,31 +468,16 @@ export default function CashierDashboard() {
                 )}
               </button>
               <button
-                onClick={() => setActiveTab('payments')}
-                className={`px-3.5 py-2 rounded-lg font-semibold text-xs sm:text-sm whitespace-nowrap transition-colors ${activeTab === 'payments' ? 'bg-orange-600 text-white shadow-sm' : 'text-gray-700 hover:bg-gray-100'}`}
-              >
-                Por Cobrar
-              </button>
-              <button
                 onClick={() => setActiveTab('history')}
-                className={`px-3.5 py-2 rounded-lg font-semibold text-xs sm:text-sm whitespace-nowrap transition-colors ${activeTab === 'history' ? 'bg-orange-600 text-white shadow-sm' : 'text-gray-700 hover:bg-gray-100'}`}
+                className={`px-3 py-2 rounded-lg font-semibold text-xs sm:text-sm whitespace-nowrap transition-colors shrink-0 ${activeTab === 'history' ? 'bg-orange-600 text-white shadow-sm' : 'text-gray-700 hover:bg-gray-100'}`}
               >
                 Pagos
               </button>
               <button
                 onClick={() => setActiveTab('reports')}
-                className={`px-3.5 py-2 rounded-lg font-semibold text-xs sm:text-sm whitespace-nowrap transition-colors ${activeTab === 'reports' ? 'bg-orange-600 text-white shadow-sm' : 'text-gray-700 hover:bg-gray-100'}`}
+                className={`px-3 py-2 rounded-lg font-semibold text-xs sm:text-sm whitespace-nowrap transition-colors shrink-0 ${activeTab === 'reports' ? 'bg-orange-600 text-white shadow-sm' : 'text-gray-700 hover:bg-gray-100'}`}
               >
                 Control de Caja
-              </button>
-              <button 
-                onClick={() => setActiveTab('pos')}
-                className={`px-4 py-2 rounded-md font-medium text-sm transition-colors bg-green-50 text-green-700 border border-green-200 hover:bg-green-100 ml-2`}
-              >
-                <div className="flex items-center justify-center gap-1.5 whitespace-nowrap">
-                  <Icon icon={Icons.plus} size="sm" />
-                  Nuevo Pedido
-                </div>
               </button>
             </div>
           </div>

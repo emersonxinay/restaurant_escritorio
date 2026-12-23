@@ -1,11 +1,12 @@
 import api from '../lib/api';
 import { formatMoney } from '../utils/currency';
 
-export type PrinterConnectionType = 'network' | 'bluetooth' | 'system';
+export type PrinterConnectionType = 'usb' | 'network' | 'bluetooth' | 'system';
 
 export interface PrinterConfig {
   type: PrinterConnectionType;
   paperWidth: 58 | 80;
+  deviceName?: string; // USB thermal printer name (e.g. POS-5890F)
   host?: string; // LAN/Wi-Fi printer IP (e.g. 192.168.1.200)
   port?: number; // Default 9100 for ESC/POS
   openDrawer?: boolean;
@@ -41,7 +42,34 @@ export function getSavedPrinterConfig(station: PrinterStationKey = 'caja'): Prin
   } catch {
     // ignore storage errors
   }
-  return { type: 'system', paperWidth: 80, port: 9100 };
+  return { type: 'usb', paperWidth: 58, port: 9100 };
+}
+
+export function getEffectivePrinterConfig(station: PrinterStationKey): PrinterConfig {
+  const raw = localStorage.getItem(`${PRINTER_CONFIG_KEY}_${station}`);
+  if (raw) {
+    try {
+      const parsed = JSON.parse(raw) as PrinterConfig;
+      if (parsed.type === 'usb' || (parsed.type === 'network' && parsed.host) || parsed.type === 'bluetooth') {
+        return parsed;
+      }
+    } catch {
+      // fallback to caja
+    }
+  }
+  return getSavedPrinterConfig('caja');
+}
+
+export async function listUsbPrinters(): Promise<{ printers: string[]; recommendedPrinter: string | null }> {
+  try {
+    const res = await api.get('/printers/usb-list');
+    return {
+      printers: res.data?.printers || [],
+      recommendedPrinter: res.data?.recommendedPrinter || null,
+    };
+  } catch {
+    return { printers: [], recommendedPrinter: null };
+  }
 }
 
 export function savePrinterConfig(config: PrinterConfig, station: PrinterStationKey = 'caja'): void {
@@ -49,6 +77,7 @@ export function savePrinterConfig(config: PrinterConfig, station: PrinterStation
   if (station === 'caja') {
     localStorage.setItem(PRINTER_CONFIG_KEY, JSON.stringify(config));
   }
+  api.post('/printers/config', { station, config }).catch(() => {});
 }
 
 function buildPlainEscPosBytes(ticket: PrintableTicket, paperWidth: 58 | 80): Uint8Array {
@@ -158,6 +187,7 @@ function printViaSystemDialog(ticket: PrintableTicket, paperWidth: 58 | 80): voi
 
 export interface TicketTemplateConfig {
   businessName: string;
+  taxIdLine?: string;
   subHeader: string;
   addressLine: string;
   phoneLine: string;
@@ -175,6 +205,7 @@ export function getSavedTicketTemplate(): TicketTemplateConfig {
   }
   return {
     businessName: 'HAZUKI POS',
+    taxIdLine: 'RUT: 12.345.678-9',
     subHeader: 'Sushi & Comida Peruana',
     addressLine: 'Av. Quilín 6957, Peñalolén',
     phoneLine: 'WhatsApp: +56 9 5818 4425',
@@ -184,33 +215,47 @@ export function getSavedTicketTemplate(): TicketTemplateConfig {
 
 export function saveTicketTemplate(template: TicketTemplateConfig): void {
   localStorage.setItem(TICKET_TEMPLATE_KEY, JSON.stringify(template));
+  api.post('/printers/config', { ticketTemplate: template }).catch(() => {});
 }
 
-export async function printTicket(ticket: PrintableTicket, customConfig?: PrinterConfig): Promise<void> {
+export async function printTicket(ticket: PrintableTicket, customConfig?: PrinterConfig): Promise<string> {
   const config = customConfig || getSavedPrinterConfig();
   const tpl = getSavedTicketTemplate();
   const mergedTicket: PrintableTicket = {
     ...ticket,
     header: ticket.header && ticket.header !== 'HAZUKI POS' ? ticket.header : tpl.businessName,
-    subHeader: [tpl.subHeader, tpl.addressLine, tpl.phoneLine, ticket.subHeader].filter(Boolean).join('\n'),
+    subHeader: [tpl.subHeader, tpl.taxIdLine, tpl.addressLine, tpl.phoneLine, ticket.subHeader].filter(Boolean).join('\n'),
     footer: ticket.footer && ticket.footer !== 'Gracias por su preferencia' ? ticket.footer : tpl.footer,
   };
 
-  if (config.type === 'network' && config.host) {
-    await api.post('/printers/print-ticket', {
+  if (config.type === 'usb') {
+    const res = await api.post('/printers/print-ticket', {
       ...mergedTicket,
+      connectionType: 'usb',
+      deviceName: config.deviceName,
+      paperWidth: config.paperWidth || 58,
+      openDrawer: config.openDrawer ?? false,
+    });
+    return res.data?.message || 'Se imprimió bien y correctamente.';
+  }
+
+  if (config.type === 'network' && config.host) {
+    const res = await api.post('/printers/print-ticket', {
+      ...mergedTicket,
+      connectionType: 'network',
       host: config.host,
       port: config.port || 9100,
       paperWidth: config.paperWidth,
       openDrawer: config.openDrawer ?? false,
     });
-    return;
+    return res.data?.message || 'Se imprimió bien y correctamente.';
   }
 
   if (config.type === 'bluetooth') {
     await printViaBluetooth(mergedTicket, config.paperWidth);
-    return;
+    return 'Se imprimió bien y correctamente por Bluetooth.';
   }
 
   printViaSystemDialog(mergedTicket, config.paperWidth);
+  return 'Se abrió el diálogo de impresión del sistema.';
 }

@@ -89,20 +89,20 @@ const KDS: React.FC = () => {
 
   return (
     <MainLayout>
-      <div className="flex-1 p-2 md:p-6 h-[calc(100vh-280px)] min-h-[600px] flex flex-col">
-        <div className="flex justify-between items-center mb-6">
+      <div className="flex-1 p-2 md:p-6 lg:h-[calc(100vh-220px)] lg:min-h-[600px] flex flex-col">
+        <div className="flex flex-col lg:flex-row lg:justify-between lg:items-center gap-3 mb-6">
           <div>
-            <h1 className="text-3xl font-black text-gray-800">Panel de Cocina (KDS)</h1>
-            <p className="text-gray-500 mt-1">Gestión de pedidos en tiempo real</p>
+            <h1 className="text-2xl sm:text-3xl font-black text-gray-800">Panel de Cocina (KDS)</h1>
+            <p className="text-sm sm:text-base text-gray-500 mt-1">Gestión de pedidos en tiempo real</p>
           </div>
-          <div className="flex flex-wrap items-center gap-4">
-            <div className="relative">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-3 w-full lg:w-auto">
+            <div className="relative w-full sm:w-64">
               <input
                 type="text"
                 placeholder="Buscar pedido, mesa o cliente..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-3 pr-10 py-2 rounded-lg border border-gray-300 w-64 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500"
+                className="pl-3 pr-10 py-2 rounded-lg border border-gray-300 w-full text-sm focus:outline-none focus:ring-2 focus:ring-orange-500"
               />
               {searchQuery && (
                 <button 
@@ -115,9 +115,9 @@ const KDS: React.FC = () => {
             </div>
             <button 
               onClick={toggleMute}
-              className={`px-4 py-2 rounded-full font-bold text-sm ${isMuted ? 'bg-red-100 text-red-700' : 'bg-gray-200 text-gray-700'}`}
+              className={`px-3 py-1.5 rounded-lg font-bold text-xs sm:text-sm border ${isMuted ? 'bg-red-50 text-red-700 border-red-200' : 'bg-white text-gray-700 border-gray-200'}`}
             >
-              {isMuted ? '🔇 Sonido Silenciado' : '🔊 Sonido Activado'}
+              {isMuted ? 'Audio: Silenciado' : 'Audio: Activo'}
             </button>
             <div className="flex gap-2">
               <span className="bg-white px-3 py-1 rounded-full text-sm font-semibold border shadow-sm">
@@ -129,15 +129,15 @@ const KDS: React.FC = () => {
 
         {error && <div className="bg-red-100 text-red-700 p-4 rounded-lg mb-6">{error}</div>}
 
-        <div className="grid grid-cols-1 lg:grid-cols-4 gap-4 flex-1 min-h-0">
+        <div className="grid grid-cols-1 lg:grid-cols-4 gap-4 lg:flex-1 lg:min-h-0">
           
           {/* Columna: Entrando (Pendientes) */}
-          <div className="bg-gray-100 rounded-xl p-4 flex flex-col h-full min-h-0">
+          <div className="bg-gray-100 rounded-xl p-4 flex flex-col lg:h-full lg:min-h-0">
             <h2 className="font-bold text-gray-700 border-b-2 border-yellow-400 pb-2 mb-4 flex justify-between items-center shrink-0">
               Entrando
               <span className="bg-yellow-200 text-yellow-800 text-xs px-2 py-1 rounded-full">{getGroupedOrders(['pending']).length}</span>
             </h2>
-            <div className="space-y-4 flex-1 overflow-y-auto pr-1">
+            <div className="space-y-4 lg:flex-1 lg:overflow-y-auto pr-1">
               {getGroupedOrders(['pending']).map(group => (
                 <div key={group.order.id} className="bg-white rounded-lg shadow-sm border-l-4 border-yellow-400 p-4">
                   <div className="flex justify-between items-start mb-2">
