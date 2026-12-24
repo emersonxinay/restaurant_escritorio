@@ -475,7 +475,7 @@ export default function CashierPOS({ initialTableId, initialDeliveryType, onOrde
   const cartSubtotalPreview = cart.reduce((acc, item) => acc + item.price * item.quantity, 0);
 
   return (
-    <div className="flex flex-col md:flex-row gap-2 md:gap-6 h-[calc(100dvh-76px)] md:h-[calc(100vh-140px)] min-h-[480px]">
+    <div className="flex flex-col md:flex-row gap-2 md:gap-6 md:h-[calc(100vh-140px)] md:min-h-[480px]">
       {/* Switcher móvil rápido: Menú vs Pedido */}
       <div className="grid grid-cols-2 gap-1.5 md:hidden bg-gray-100 p-1 rounded-xl shrink-0">
         <button
@@ -510,7 +510,7 @@ export default function CashierPOS({ initialTableId, initialDeliveryType, onOrde
       </div>
 
       {/* Catálogo */}
-      <div className={`${mobilePosTab === 'menu' ? 'flex' : 'hidden'} md:flex flex-1 min-h-0 flex-col bg-white rounded-lg shadow-sm border overflow-hidden`}>
+      <div className={`${mobilePosTab === 'menu' ? 'flex' : 'hidden'} md:flex md:flex-1 md:min-h-0 flex-col bg-white rounded-lg shadow-sm border overflow-hidden`}>
         {/* Búsqueda */}
         <div className="p-2 sm:p-3 border-b bg-white">
           <div className="relative">
@@ -562,44 +562,9 @@ export default function CashierPOS({ initialTableId, initialDeliveryType, onOrde
           ))}
         </div>
         
-        {/* Products Grid (Listado compacto en móvil, tarjetas en escritorio) */}
-        <div className="flex-1 overflow-y-auto p-2.5 sm:p-4 bg-gray-100">
-          <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-4 gap-2 md:gap-4">
-            {filteredProducts.map(product => {
-              const inCartQty = cart.find(i => i.id === product.id)?.quantity || 0;
-              return (
-              <div 
-                key={product.id}
-                onClick={() => addToCart(product)}
-                className={`relative bg-white rounded-xl md:rounded-lg shadow-sm hover:shadow-md border overflow-hidden cursor-pointer flex flex-row-reverse md:flex-col items-center md:items-stretch p-2.5 md:p-0 gap-3 md:gap-0 active:scale-[0.98] transition-transform ${
-                  inCartQty > 0 ? 'border-orange-500 ring-1 ring-orange-400 bg-orange-50/20 md:bg-white' : 'border-gray-200 md:border-gray-100'
-                }`}
-              >
-                {inCartQty > 0 && (
-                  <span className="absolute top-1.5 right-1.5 z-10 bg-orange-600 text-white text-xs font-black min-w-[22px] h-5.5 px-1.5 rounded-full flex items-center justify-center shadow">
-                    {inCartQty}
-                  </span>
-                )}
-                <div className="w-14 h-14 md:w-full md:h-auto md:aspect-square rounded-lg md:rounded-none bg-gray-50 flex items-center justify-center p-1 md:p-4 shrink-0 overflow-hidden">
-                  {product.image_url ? (
-                    <img src={product.image_url} alt={product.name} className="w-full h-full object-cover md:object-contain rounded md:rounded-none" />
-                  ) : (
-                    <Icon icon={Icons.image} className="w-7 h-7 md:w-12 md:h-12 text-gray-300" />
-                  )}
-                </div>
-                <div className="flex-1 min-w-0 md:p-3 md:border-t md:bg-white flex flex-col justify-between">
-                  <span className="font-bold text-gray-900 text-sm leading-snug md:line-clamp-2">{product.name}</span>
-                  <span className="text-orange-600 font-extrabold text-sm mt-1">${product.price.toLocaleString('es-CL')}</span>
-                </div>
-              </div>
-              );
-            })}
-          </div>
-        </div>
-
         {/* Barra rápida móvil directa desde el Menú (menos clicks) */}
         {cart.length > 0 && (
-          <div className="md:hidden border-t bg-white p-2.5 shadow-[0_-4px_12px_rgba(0,0,0,0.08)] shrink-0 space-y-2">
+          <div className="md:hidden border-b bg-orange-50/60 p-2 shrink-0 space-y-2">
             <div className="flex items-center justify-between gap-2 text-xs">
               <div className="truncate text-gray-700 font-medium flex-1">
                 {cart.map(i => `${i.quantity}x ${i.name}`).join(' · ')}
@@ -637,10 +602,45 @@ export default function CashierPOS({ initialTableId, initialDeliveryType, onOrde
             </div>
           </div>
         )}
+
+        {/* Products Grid (Listado compacto en móvil, tarjetas en escritorio) */}
+        <div className="md:flex-1 md:overflow-y-auto p-2 sm:p-4 bg-gray-100">
+          <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-4 gap-2 md:gap-4">
+            {filteredProducts.map(product => {
+              const inCartQty = cart.find(i => i.id === product.id)?.quantity || 0;
+              return (
+              <div 
+                key={product.id}
+                onClick={() => addToCart(product)}
+                className={`relative bg-white rounded-lg shadow-sm hover:shadow-md border overflow-hidden cursor-pointer flex flex-row-reverse md:flex-col items-center md:items-stretch p-2 md:p-0 gap-2.5 md:gap-0 active:scale-[0.98] transition-transform ${
+                  inCartQty > 0 ? 'border-orange-500 ring-1 ring-orange-400 bg-orange-50/20 md:bg-white' : 'border-gray-200 md:border-gray-100'
+                }`}
+              >
+                {inCartQty > 0 && (
+                  <span className="absolute top-1.5 right-1.5 z-10 bg-orange-600 text-white text-xs font-black min-w-[22px] h-5.5 px-1.5 rounded-full flex items-center justify-center shadow">
+                    {inCartQty}
+                  </span>
+                )}
+                <div className="w-11 h-11 md:w-full md:h-auto md:aspect-square rounded-lg md:rounded-none bg-gray-50 flex items-center justify-center p-1 md:p-4 shrink-0 overflow-hidden">
+                  {product.image_url ? (
+                    <img src={product.image_url} alt={product.name} className="w-full h-full object-cover md:object-contain rounded md:rounded-none" />
+                  ) : (
+                    <Icon icon={Icons.image} className="w-7 h-7 md:w-12 md:h-12 text-gray-300" />
+                  )}
+                </div>
+                <div className="flex-1 min-w-0 md:p-3 md:border-t md:bg-white flex flex-col justify-between">
+                  <span className="font-bold text-gray-900 text-[13px] md:text-sm leading-snug line-clamp-2">{product.name}</span>
+                  <span className="text-orange-600 font-extrabold text-[13px] md:text-sm mt-0.5 md:mt-1">${product.price.toLocaleString('es-CL')}</span>
+                </div>
+              </div>
+              );
+            })}
+          </div>
+        </div>
       </div>
 
       {/* Carrito y Formulario */}
-      <div className={`${mobilePosTab === 'cart' ? 'flex' : 'hidden'} md:flex flex-1 md:flex-none min-h-0 w-full md:w-[480px] lg:w-[540px] xl:w-[580px] bg-white rounded-lg shadow-sm border flex-col flex-shrink-0`}>
+      <div className={`${mobilePosTab === 'cart' ? 'flex' : 'hidden'} md:flex md:flex-none md:min-h-0 w-full md:w-[480px] lg:w-[540px] xl:w-[580px] bg-white rounded-lg shadow-sm border flex-col flex-shrink-0`}>
         <div className="hidden md:flex p-4 border-b bg-gray-50 justify-between items-center">
           <h2 className="font-bold text-lg text-gray-800">Nuevo Pedido</h2>
           <span className="bg-orange-100 text-orange-800 text-xs font-bold px-2 py-1 rounded-full">{cart.length} items</span>
@@ -658,9 +658,9 @@ export default function CashierPOS({ initialTableId, initialDeliveryType, onOrde
           </div>
         )}
 
-        <div className="flex-1 overflow-y-auto p-4">
+        <div className="md:flex-1 md:overflow-y-auto p-3 md:p-4">
           {/* Opciones de pedido */}
-          <div className="space-y-4 mb-6">
+          <div className="space-y-3 md:space-y-4 mb-4 md:mb-6">
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 bg-gray-100 p-1.5 rounded-xl">
               <button 
                 className={`py-2 px-2 text-xs sm:text-sm font-bold rounded-lg transition-colors whitespace-nowrap ${deliveryType === 'to_go' ? 'bg-white shadow text-orange-600' : 'text-gray-600'}`}

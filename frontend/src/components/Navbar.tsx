@@ -55,9 +55,9 @@ export default function Navbar() {
   };
 
   return (
-    <nav className="sticky top-0 z-50 bg-gradient-to-r from-orange-600 via-orange-500 to-red-600 shadow-lg">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex justify-between items-center h-16">
+    <nav className={`${isStaff ? 'relative md:sticky' : 'sticky'} top-0 z-50 bg-gradient-to-r from-orange-600 via-orange-500 to-red-600 shadow-lg`}>
+      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
+        <div className={`flex justify-between items-center ${isStaff ? 'h-12 md:h-16' : 'h-16'}`}>
           {/* Logo - Izquierda */}
           <Link
             to={homeRoute}

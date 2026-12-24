@@ -134,16 +134,16 @@ export default function WaiterDashboard() {
 
   return (
     <MainLayout>
-      <div className="min-h-screen bg-gray-50 py-4 sm:py-8 pb-24 lg:pb-8">
-        <div className="max-w-7xl mx-auto px-3 sm:px-4">
-          <div className="flex flex-col lg:flex-row lg:justify-between lg:items-center gap-3 mb-5 sm:mb-8">
+      <div className="bg-gray-50 py-1 sm:py-8 sm:min-h-screen">
+        <div className="max-w-7xl mx-auto px-0 sm:px-4">
+          <div className="flex flex-col lg:flex-row lg:justify-between lg:items-center gap-2 sm:gap-3 mb-3 sm:mb-8">
             <div className="flex items-center justify-between gap-2">
               <div>
-                <h1 className="text-2xl sm:text-3xl font-black text-gray-900 flex items-center gap-2">
+                <h1 className="text-lg sm:text-3xl font-black text-gray-900 flex items-center gap-2 min-w-0">
                   <Icon icon={Icons.users} size="md" className="text-orange-600" />
                   Hola, {user?.name || user?.username}
                 </h1>
-                <p className="text-xs sm:text-sm text-gray-500 mt-0.5">Panel de Control de Mesero</p>
+                <p className="hidden sm:block text-sm text-gray-500 mt-0.5">Panel de Control de Mesero</p>
               </div>
               <button 
                 onClick={toggleMute}
@@ -159,7 +159,7 @@ export default function WaiterDashboard() {
                   setPosModalTableId(null);
                   setPosModalOpen(true);
                 }}
-                className="w-full sm:w-auto bg-orange-600 hover:bg-orange-700 text-white font-bold px-4 py-2.5 rounded-xl shadow-sm transition flex items-center justify-center gap-2 text-sm"
+                className="w-full sm:w-auto bg-orange-600 hover:bg-orange-700 text-white font-bold px-4 py-2 sm:py-2.5 rounded-xl shadow-sm transition flex items-center justify-center gap-2 text-sm"
               >
                 <Icon icon={Icons.plus} size="sm" />
                 Pedido Para Llevar / Rápido
@@ -198,9 +198,53 @@ export default function WaiterDashboard() {
             </div>
           </div>
 
+          {/* Pestañas móviles/tablet (en el flujo de la página, sin barra fija) */}
+          <nav className="lg:hidden grid grid-cols-4 gap-1 bg-white rounded-xl p-1 border border-gray-200 shadow-sm mb-3">
+            <button
+              type="button"
+              onClick={() => setActiveTab('tables')}
+              className={`flex flex-col items-center justify-center py-2 rounded-lg text-xs font-bold ${
+                activeTab === 'tables' ? 'bg-orange-600 text-white shadow-sm' : 'text-gray-600'
+              }`}
+            >
+              <span>Mesas</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('approve')}
+              className={`relative flex flex-col items-center justify-center py-2 rounded-lg text-xs font-bold ${
+                activeTab === 'approve' ? 'bg-orange-600 text-white shadow-sm' : 'text-gray-600'
+              }`}
+            >
+              <span>Aprobar</span>
+              {ordersToApprove.length > 0 && (
+                <span className="absolute -top-1 -right-0.5 rounded-full bg-red-600 px-1.5 text-[10px] font-black text-white">
+                  {ordersToApprove.length}
+                </span>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('tracker')}
+              className={`flex flex-col items-center justify-center py-2 rounded-lg text-xs font-bold ${
+                activeTab === 'tracker' ? 'bg-orange-600 text-white shadow-sm' : 'text-gray-600'
+              }`}
+            >
+              <span>Pedidos</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('stats')}
+              className={`flex flex-col items-center justify-center py-2 rounded-lg text-xs font-bold ${
+                activeTab === 'stats' ? 'bg-orange-600 text-white shadow-sm' : 'text-gray-600'
+              }`}
+            >
+              <span>Resumen</span>
+            </button>
+          </nav>
           {activeTab === 'approve' && (
-            <div className="bg-white rounded-xl shadow p-6 max-w-4xl mx-auto">
-              <h2 className="text-xl font-bold mb-4 flex items-center gap-2">
+            <div className="bg-white rounded-xl shadow p-3 sm:p-6 max-w-4xl mx-auto">
+              <h2 className="text-base sm:text-xl font-bold mb-3 sm:mb-4 flex items-center gap-2">
                 <Icon icon={Icons.check} className="text-orange-500" /> 
                 Aprobar Pedidos de Mesas
               </h2>
@@ -210,12 +254,12 @@ export default function WaiterDashboard() {
                   <p>No hay pedidos de mesas pendientes de aprobación.</p>
                 </div>
               ) : (
-                <div className="space-y-4">
+                <div className="space-y-3 sm:space-y-4">
                   {ordersToApprove.map(order => (
-                    <div key={order.id} className="p-4 border rounded-lg flex flex-col gap-4 hover:bg-orange-50 transition-colors border-orange-200 bg-orange-50/30">
+                    <div key={order.id} className="p-3 sm:p-4 border rounded-lg flex flex-col gap-3 sm:gap-4 hover:bg-orange-50 transition-colors border-orange-200 bg-orange-50/30">
                       <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
                         <div>
-                          <div className="font-bold text-lg text-gray-900 mb-1 flex items-center justify-between">
+                          <div className="font-bold text-base sm:text-lg text-gray-900 mb-1 flex flex-wrap items-center justify-between gap-1">
                             <div>
                               Orden #{order.order_number}
                               <span className="ml-2 text-sm font-normal text-orange-600 bg-orange-100 px-2 py-0.5 rounded-full">
@@ -252,7 +296,7 @@ export default function WaiterDashboard() {
                             </ul>
                           </div>
 
-                          <div className="text-gray-900 font-black text-lg mt-3">Total: ${Number(order.total).toLocaleString()}</div>
+                          <div className="text-gray-900 font-black text-base sm:text-lg mt-2 sm:mt-3">Total: ${Number(order.total).toLocaleString()}</div>
                         </div>
                         
                         <div className="flex flex-row sm:flex-col gap-3 w-full sm:w-auto mt-2 sm:mt-0">
@@ -291,15 +335,15 @@ export default function WaiterDashboard() {
 
           {activeTab === 'tracker' && (
             <div className="bg-transparent">
-              <div className="flex justify-between items-center mb-6">
-                <h2 className="text-xl font-bold flex items-center gap-2">
+              <div className="flex justify-between items-center mb-3 sm:mb-6">
+                <h2 className="text-base sm:text-xl font-bold flex items-center gap-2">
                   <Icon icon={Icons.menu} className="text-orange-500" /> 
                   Seguimiento Kanban de Pedidos
                 </h2>
               </div>
-              <div className="grid grid-cols-1 md:grid-cols-4 gap-4 overflow-x-auto pb-4">
+              <div className="grid grid-cols-1 md:grid-cols-4 gap-3 sm:gap-4 md:overflow-x-auto pb-2 sm:pb-4">
                 {/* Columna: Entrando */}
-                <div className="bg-gray-100 rounded-lg p-3 min-w-[250px]">
+                <div className="bg-gray-100 rounded-lg p-2.5 sm:p-3 md:min-w-[250px]">
                   <h3 className="font-bold text-gray-700 border-b-2 border-yellow-400 pb-2 mb-3">
                     Entrando <span className="bg-gray-200 text-xs px-2 py-1 rounded-full float-right">{allOrders.filter(o => o.status === 'pending' || o.status === 'confirmed').length}</span>
                   </h3>
@@ -369,7 +413,7 @@ export default function WaiterDashboard() {
                 </div>
 
                 {/* Columna: Preparando */}
-                <div className="bg-gray-100 rounded-lg p-3 min-w-[250px]">
+                <div className="bg-gray-100 rounded-lg p-2.5 sm:p-3 md:min-w-[250px]">
                   <h3 className="font-bold text-gray-700 border-b-2 border-blue-400 pb-2 mb-3">
                     Preparando <span className="bg-gray-200 text-xs px-2 py-1 rounded-full float-right">{allOrders.filter(o => o.status === 'preparing').length}</span>
                   </h3>
@@ -431,7 +475,7 @@ export default function WaiterDashboard() {
                 </div>
 
                 {/* Columna: Listos */}
-                <div className="bg-gray-100 rounded-lg p-3 min-w-[250px]">
+                <div className="bg-gray-100 rounded-lg p-2.5 sm:p-3 md:min-w-[250px]">
                   <h3 className="font-bold text-gray-700 border-b-2 border-green-500 pb-2 mb-3">
                     Listos <span className="bg-gray-200 text-xs px-2 py-1 rounded-full float-right">{allOrders.filter(o => o.status === 'ready').length}</span>
                   </h3>
@@ -480,11 +524,11 @@ export default function WaiterDashboard() {
                 </div>
 
                 {/* Columna: Historial */}
-                <div className="bg-gray-100 rounded-lg p-3 min-w-[250px]">
+                <div className="bg-gray-100 rounded-lg p-2.5 sm:p-3 md:min-w-[250px]">
                   <h3 className="font-bold text-gray-700 border-b-2 border-gray-400 pb-2 mb-3">
                     Historial (Hoy) <span className="bg-gray-200 text-xs px-2 py-1 rounded-full float-right">{allOrders.filter(o => o.status === 'delivered' || o.status === 'cancelled').length}</span>
                   </h3>
-                  <div className="space-y-3 max-h-[70vh] overflow-y-auto pr-1">
+                  <div className="space-y-3 md:max-h-[70vh] md:overflow-y-auto md:pr-1">
                     {allOrders.filter(o => o.status === 'delivered' || o.status === 'cancelled').map(order => (
                       <div key={order.id} className={`bg-white p-3 rounded shadow-sm border-l-4 ${order.status === 'delivered' ? 'border-gray-400 opacity-75' : 'border-red-500'}`}>
                         <div className="font-bold flex justify-between">
@@ -567,21 +611,21 @@ export default function WaiterDashboard() {
           )}
 
           {activeTab === 'tables' && (
-            <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-6">
+            <div className="grid grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2 sm:gap-6">
               {tables.map(table => (
                 <div 
                   key={table.id} 
-                  className={`rounded-2xl shadow-lg p-6 text-center cursor-pointer transition-transform hover:scale-105 border-t-8 ${
+                  className={`rounded-xl sm:rounded-2xl shadow sm:shadow-lg p-2 sm:p-6 text-center cursor-pointer transition-transform hover:scale-105 border-t-4 sm:border-t-8 ${
                     table.status === 'available' ? 'border-green-500 bg-white' :
                     table.status === 'occupied' ? 'border-red-500 bg-red-50' : 'border-gray-500 bg-gray-100'
                   }`}
                 >
-                  <div className="text-4xl mb-2">🍽️</div>
-                  <h3 className="text-2xl font-black text-gray-800">Mesa {table.number}</h3>
-                  <p className="text-sm text-gray-500 mt-1">Sillas: {table.capacity}</p>
+                  <div className="text-xl sm:text-4xl mb-0.5 sm:mb-2">🍽️</div>
+                  <h3 className="text-sm sm:text-2xl font-black text-gray-800 leading-tight">Mesa {table.number}</h3>
+                  <p className="text-[10px] sm:text-sm text-gray-500 sm:mt-1">Sillas: {table.capacity}</p>
                   
                   {table.status !== 'available' && table.active_order && (
-                    <div className="mt-2 text-xs font-bold px-2 py-1 rounded bg-white bg-opacity-50 text-gray-700">
+                    <div className="mt-1 sm:mt-2 text-[9px] sm:text-xs leading-tight font-bold px-1 sm:px-2 py-0.5 sm:py-1 rounded bg-white bg-opacity-50 text-gray-700">
                       {table.active_order.status !== 'delivered' && table.active_order.payment_status !== 'paid' 
                         ? '⏳ Falta Cocina/Entrega y Pago' 
                         : table.active_order.status !== 'delivered' 
@@ -590,18 +634,18 @@ export default function WaiterDashboard() {
                     </div>
                   )}
                   
-                  <div className="mt-4">
+                  <div className="mt-1.5 sm:mt-4">
                     {table.status === 'available' ? (
                       <button 
                         onClick={() => handleOpenTable(table.id)}
-                        className="bg-green-100 text-green-700 font-bold px-4 py-2 rounded-lg w-full text-sm hover:bg-green-200 transition-colors"
+                        className="bg-green-100 text-green-700 font-bold px-1 sm:px-4 py-1.5 sm:py-2 rounded-lg w-full text-[11px] sm:text-sm hover:bg-green-200 transition-colors"
                       >
                         Abrir Mesa
                       </button>
                     ) : (
                       <button 
                         onClick={() => handleViewOrder(table.id)}
-                        className="bg-red-100 text-red-700 font-bold px-4 py-2 rounded-lg w-full text-sm hover:bg-red-200 transition-colors"
+                        className="bg-red-100 text-red-700 font-bold px-1 sm:px-4 py-1.5 sm:py-2 rounded-lg w-full text-[11px] sm:text-sm hover:bg-red-200 transition-colors"
                       >
                         Ver Pedido
                       </button>
@@ -616,61 +660,61 @@ export default function WaiterDashboard() {
           {activeTab === 'stats' && stats && (
             <div className="space-y-6">
               {/* Stats Widgets */}
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6 flex items-center">
-                  <div className="bg-green-100 text-green-600 p-4 rounded-full mr-4">
+              <div className="grid grid-cols-3 gap-2 sm:gap-6">
+                <div className="bg-white rounded-xl sm:rounded-2xl shadow-sm border border-gray-100 p-2.5 sm:p-6 flex flex-col sm:flex-row items-center text-center sm:text-left">
+                  <div className="hidden sm:block bg-green-100 text-green-600 p-4 rounded-full mr-4">
                     <Icon icon={Icons.dollar} size="xl" />
                   </div>
                   <div>
-                    <p className="text-gray-500 text-sm font-medium">Propinas de Hoy</p>
-                    <p className="text-3xl font-black text-gray-800">${stats.total_tips.toFixed(2)}</p>
+                    <p className="text-gray-500 text-[10px] sm:text-sm font-medium leading-tight">Propinas de Hoy</p>
+                    <p className="text-base sm:text-3xl font-black text-gray-800">${stats.total_tips.toFixed(2)}</p>
                   </div>
                 </div>
-                <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6 flex items-center">
-                  <div className="bg-blue-100 text-blue-600 p-4 rounded-full mr-4">
+                <div className="bg-white rounded-xl sm:rounded-2xl shadow-sm border border-gray-100 p-2.5 sm:p-6 flex flex-col sm:flex-row items-center text-center sm:text-left">
+                  <div className="hidden sm:block bg-blue-100 text-blue-600 p-4 rounded-full mr-4">
                     <Icon icon={Icons.checkCircle} size="xl" />
                   </div>
                   <div>
-                    <p className="text-gray-500 text-sm font-medium">Pedidos Completados</p>
-                    <p className="text-3xl font-black text-gray-800">{stats.completed_orders_count}</p>
+                    <p className="text-gray-500 text-[10px] sm:text-sm font-medium leading-tight">Pedidos Completados</p>
+                    <p className="text-base sm:text-3xl font-black text-gray-800">{stats.completed_orders_count}</p>
                   </div>
                 </div>
-                <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6 flex items-center">
-                  <div className="bg-orange-100 text-orange-600 p-4 rounded-full mr-4">
+                <div className="bg-white rounded-xl sm:rounded-2xl shadow-sm border border-gray-100 p-2.5 sm:p-6 flex flex-col sm:flex-row items-center text-center sm:text-left">
+                  <div className="hidden sm:block bg-orange-100 text-orange-600 p-4 rounded-full mr-4">
                     <Icon icon={Icons.document} size="xl" />
                   </div>
                   <div>
-                    <p className="text-gray-500 text-sm font-medium">Total Pedidos Tomados</p>
-                    <p className="text-3xl font-black text-gray-800">{stats.orders_count}</p>
+                    <p className="text-gray-500 text-[10px] sm:text-sm font-medium leading-tight">Total Pedidos Tomados</p>
+                    <p className="text-base sm:text-3xl font-black text-gray-800">{stats.orders_count}</p>
                   </div>
                 </div>
               </div>
 
               {/* Recent Orders History */}
               <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
-                <div className="px-6 py-5 border-b border-gray-100">
-                  <h3 className="text-lg font-bold text-gray-800">Historial Reciente (Hoy)</h3>
+                <div className="px-3 sm:px-6 py-3 sm:py-5 border-b border-gray-100">
+                  <h3 className="text-sm sm:text-lg font-bold text-gray-800">Historial Reciente (Hoy)</h3>
                 </div>
                 <div className="overflow-x-auto">
-                  <table className="w-full text-left">
-                    <thead className="bg-gray-50 text-gray-500 text-sm">
+                  <table className="w-full text-left text-xs sm:text-base">
+                    <thead className="bg-gray-50 text-gray-500 text-[11px] sm:text-sm">
                       <tr>
-                        <th className="px-6 py-3 font-medium">N° Pedido</th>
-                        <th className="px-6 py-3 font-medium">Mesa/Tipo</th>
-                        <th className="px-6 py-3 font-medium">Estado</th>
-                        <th className="px-6 py-3 font-medium text-right">Total</th>
-                        <th className="px-6 py-3 font-medium text-right">Propina</th>
-                        <th className="px-6 py-3 font-medium text-center">Acciones</th>
+                        <th className="px-2 sm:px-6 py-2 sm:py-3 font-medium whitespace-nowrap">N° Pedido</th>
+                        <th className="px-2 sm:px-6 py-2 sm:py-3 font-medium whitespace-nowrap">Mesa/Tipo</th>
+                        <th className="px-2 sm:px-6 py-2 sm:py-3 font-medium whitespace-nowrap">Estado</th>
+                        <th className="px-2 sm:px-6 py-2 sm:py-3 font-medium whitespace-nowrap text-right">Total</th>
+                        <th className="px-2 sm:px-6 py-2 sm:py-3 font-medium whitespace-nowrap text-right">Propina</th>
+                        <th className="px-2 sm:px-6 py-2 sm:py-3 font-medium whitespace-nowrap text-center">Acciones</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-gray-100">
                       {stats.recent_orders.map(order => (
                         <tr key={order.id} className="hover:bg-gray-50">
-                          <td className="px-6 py-4 font-medium text-gray-900">{order.order_number}</td>
-                          <td className="px-6 py-4 text-gray-600">
+                          <td className="px-2 sm:px-6 py-2 sm:py-4 font-medium text-gray-900">{order.order_number}</td>
+                          <td className="px-2 sm:px-6 py-2 sm:py-4 text-gray-600">
                             {order.table ? `Mesa ${order.table.number}` : order.delivery_type}
                           </td>
-                          <td className="px-6 py-4">
+                          <td className="px-2 sm:px-6 py-2 sm:py-4">
                             <span className={`px-2 py-1 text-xs font-semibold rounded-full ${
                               order.status === 'delivered' ? 'bg-green-100 text-green-700' :
                               order.status === 'cancelled' ? 'bg-red-100 text-red-700' :
@@ -679,11 +723,11 @@ export default function WaiterDashboard() {
                               {order.status.toUpperCase()}
                             </span>
                           </td>
-                          <td className="px-6 py-4 text-right font-medium">${order.total}</td>
-                          <td className="px-6 py-4 text-right font-bold text-green-600">
+                          <td className="px-2 sm:px-6 py-2 sm:py-4 text-right font-medium">${order.total}</td>
+                          <td className="px-2 sm:px-6 py-2 sm:py-4 text-right font-bold text-green-600">
                             ${order.tip_amount ? Number(order.tip_amount).toFixed(2) : '0.00'}
                           </td>
-                          <td className="px-6 py-4 text-center">
+                          <td className="px-2 sm:px-6 py-2 sm:py-4 text-center">
                             {order.status === 'ready' && (
                               <button 
                                 onClick={() => handleDeliverOrder(order.id)}
@@ -697,7 +741,7 @@ export default function WaiterDashboard() {
                       ))}
                       {stats.recent_orders.length === 0 && (
                         <tr>
-                          <td colSpan={6} className="px-6 py-8 text-center text-gray-500">
+                          <td colSpan={6} className="px-2 sm:px-6 py-6 sm:py-8 text-center text-gray-500">
                             No has tomado ningún pedido hoy.
                           </td>
                         </tr>
@@ -911,7 +955,7 @@ export default function WaiterDashboard() {
       )}
 
       {waiterToast && (
-        <div className="fixed bottom-20 lg:bottom-6 left-1/2 -translate-x-1/2 z-[120] bg-gray-900 text-white px-4 py-2.5 rounded-xl shadow-xl text-xs sm:text-sm font-bold">
+        <div className="fixed bottom-4 lg:bottom-6 left-1/2 -translate-x-1/2 z-[120] bg-gray-900 text-white px-4 py-2.5 rounded-xl shadow-xl text-xs sm:text-sm font-bold">
           {waiterToast}
         </div>
       )}
@@ -928,50 +972,6 @@ export default function WaiterDashboard() {
           }}
         />
       )}
-      {/* Mobile Bottom Navigation Bar for 1-thumb waiter operation */}
-      <nav className="sm:hidden fixed bottom-0 left-0 right-0 z-40 bg-white border-t border-gray-200 shadow-lg grid grid-cols-4">
-        <button
-          type="button"
-          onClick={() => setActiveTab('tables')}
-          className={`flex flex-col items-center justify-center py-2.5 text-xs font-bold ${
-            activeTab === 'tables' ? 'text-orange-600 bg-orange-50' : 'text-gray-600'
-          }`}
-        >
-          <span>Mesas</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveTab('approve')}
-          className={`relative flex flex-col items-center justify-center py-2.5 text-xs font-bold ${
-            activeTab === 'approve' ? 'text-orange-600 bg-orange-50' : 'text-gray-600'
-          }`}
-        >
-          <span>Aprobar</span>
-          {ordersToApprove.length > 0 && (
-            <span className="absolute top-1 right-3 rounded-full bg-red-600 px-1.5 text-[10px] font-black text-white">
-              {ordersToApprove.length}
-            </span>
-          )}
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveTab('tracker')}
-          className={`flex flex-col items-center justify-center py-2.5 text-xs font-bold ${
-            activeTab === 'tracker' ? 'text-orange-600 bg-orange-50' : 'text-gray-600'
-          }`}
-        >
-          <span>Pedidos</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveTab('stats')}
-          className={`flex flex-col items-center justify-center py-2.5 text-xs font-bold ${
-            activeTab === 'stats' ? 'text-orange-600 bg-orange-50' : 'text-gray-600'
-          }`}
-        >
-          <span>Resumen</span>
-        </button>
-      </nav>
     </MainLayout>
   );
 }

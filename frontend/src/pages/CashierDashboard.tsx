@@ -477,9 +477,9 @@ export default function CashierDashboard() {
 
   return (
     <MainLayout>
-      <div className="min-h-screen bg-gray-50 py-3 sm:py-4">
+      <div className="sm:min-h-screen bg-gray-50 py-1 sm:py-4">
         {cashierAlerts.length > 0 && (
-          <div className="fixed top-20 right-4 z-50 flex flex-col gap-2 w-80 max-w-[calc(100vw-2rem)]">
+          <div className="fixed top-2 right-2 sm:top-20 sm:right-4 z-50 flex flex-col gap-2 w-80 max-w-[calc(100vw-1rem)]">
             {cashierAlerts.map((alert) => (
               <div
                 key={alert.id}
@@ -506,10 +506,10 @@ export default function CashierDashboard() {
             ))}
           </div>
         )}
-        <div className="max-w-7xl mx-auto px-2.5 sm:px-4">
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 mb-4">
+        <div className="max-w-7xl mx-auto px-0 sm:px-4">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2 sm:gap-2.5 mb-3 sm:mb-4">
             <div className="flex items-center justify-between lg:justify-start gap-3">
-              <h1 className="text-xl sm:text-2xl font-black text-gray-900 flex items-center gap-2 whitespace-nowrap">
+              <h1 className="text-lg sm:text-2xl font-black text-gray-900 flex items-center gap-2 whitespace-nowrap">
                 <Icon icon={Icons.creditCard} size="md" className="text-orange-600" />
                 Caja POS
               </h1>
@@ -521,23 +521,23 @@ export default function CashierDashboard() {
                 {isMuted ? 'Audio: Silenciado' : 'Audio: Activo'}
               </button>
             </div>
-            <div className="flex items-center gap-1.5 bg-white rounded-xl p-1.5 shadow-sm border border-gray-200 overflow-x-auto w-full lg:w-auto">
+            <div className="flex items-center gap-1 sm:gap-1.5 bg-white rounded-xl p-1 sm:p-1.5 shadow-sm border border-gray-200 overflow-x-auto w-full lg:w-auto">
               <button
                 onClick={() => setActiveTab('payments')}
-                className={`px-3 py-2 rounded-lg font-semibold text-xs sm:text-sm whitespace-nowrap transition-colors shrink-0 ${activeTab === 'payments' ? 'bg-orange-600 text-white shadow-sm' : 'text-gray-700 hover:bg-gray-100'}`}
+                className={`px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-lg font-semibold text-xs sm:text-sm whitespace-nowrap transition-colors shrink-0 ${activeTab === 'payments' ? 'bg-orange-600 text-white shadow-sm' : 'text-gray-700 hover:bg-gray-100'}`}
               >
                 Por Cobrar
               </button>
               <button 
                 onClick={() => setActiveTab('pos')}
-                className={`px-3 py-2 rounded-lg font-semibold text-xs sm:text-sm whitespace-nowrap transition-colors shrink-0 flex items-center gap-1.5 ${activeTab === 'pos' ? 'bg-emerald-600 text-white shadow-sm' : 'bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100'}`}
+                className={`px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-lg font-semibold text-xs sm:text-sm whitespace-nowrap transition-colors shrink-0 flex items-center gap-1.5 ${activeTab === 'pos' ? 'bg-emerald-600 text-white shadow-sm' : 'bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100'}`}
               >
                 <Icon icon={Icons.plus} size="sm" />
                 Nuevo Pedido
               </button>
               <button
                 onClick={() => setActiveTab('approve')}
-                className={`px-3 py-2 rounded-lg font-semibold text-xs sm:text-sm whitespace-nowrap transition-colors relative shrink-0 ${activeTab === 'approve' ? 'bg-orange-600 text-white shadow-sm' : 'text-gray-700 hover:bg-gray-100'}`}
+                className={`px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-lg font-semibold text-xs sm:text-sm whitespace-nowrap transition-colors relative shrink-0 ${activeTab === 'approve' ? 'bg-orange-600 text-white shadow-sm' : 'text-gray-700 hover:bg-gray-100'}`}
               >
                 Aprobar
                 {ordersToApprove.length > 0 && (
@@ -548,13 +548,13 @@ export default function CashierDashboard() {
               </button>
               <button
                 onClick={() => setActiveTab('history')}
-                className={`px-3 py-2 rounded-lg font-semibold text-xs sm:text-sm whitespace-nowrap transition-colors shrink-0 ${activeTab === 'history' ? 'bg-orange-600 text-white shadow-sm' : 'text-gray-700 hover:bg-gray-100'}`}
+                className={`px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-lg font-semibold text-xs sm:text-sm whitespace-nowrap transition-colors shrink-0 ${activeTab === 'history' ? 'bg-orange-600 text-white shadow-sm' : 'text-gray-700 hover:bg-gray-100'}`}
               >
                 Pagos
               </button>
               <button
                 onClick={() => setActiveTab('reports')}
-                className={`px-3 py-2 rounded-lg font-semibold text-xs sm:text-sm whitespace-nowrap transition-colors shrink-0 ${activeTab === 'reports' ? 'bg-orange-600 text-white shadow-sm' : 'text-gray-700 hover:bg-gray-100'}`}
+                className={`px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-lg font-semibold text-xs sm:text-sm whitespace-nowrap transition-colors shrink-0 ${activeTab === 'reports' ? 'bg-orange-600 text-white shadow-sm' : 'text-gray-700 hover:bg-gray-100'}`}
               >
                 Control de Caja
               </button>
@@ -562,8 +562,8 @@ export default function CashierDashboard() {
           </div>
 
           {activeTab === 'approve' && (
-            <div className="bg-white rounded-xl shadow p-6 max-w-4xl mx-auto">
-              <h2 className="text-xl font-bold mb-4 flex items-center gap-2">
+            <div className="bg-white rounded-xl shadow p-3 sm:p-6 max-w-4xl mx-auto">
+              <h2 className="text-base sm:text-xl font-bold mb-3 sm:mb-4 flex items-center gap-2">
                 <Icon icon={Icons.check} className="text-orange-500" /> 
                 Aprobar Pedidos Nuevos
               </h2>
@@ -645,13 +645,13 @@ export default function CashierDashboard() {
           )}
 
           {activeTab === 'payments' && (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-8">
               {/* Lista de Órdenes Pendientes */}
-              <div className="bg-white rounded-xl shadow p-6 flex flex-col h-full">
-                <div className="flex justify-between items-center mb-4">
-                  <h2 className="text-xl font-bold">Cuentas Pendientes</h2>
+              <div className="bg-white rounded-xl shadow p-3 sm:p-6 flex flex-col md:h-full">
+                <div className="flex justify-between items-center mb-2 sm:mb-4">
+                  <h2 className="text-base sm:text-xl font-bold">Cuentas Pendientes</h2>
                 </div>
-                <div className="mb-4">
+                <div className="mb-3 sm:mb-4">
                   <div className="relative">
                     <Icon icon={Icons.search} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size="sm" />
                     <input
@@ -663,7 +663,7 @@ export default function CashierDashboard() {
                     />
                   </div>
                 </div>
-                <div className="space-y-4 overflow-y-auto pr-2 max-h-[600px] pb-2">
+                <div className="space-y-2.5 sm:space-y-4 md:overflow-y-auto md:pr-2 md:max-h-[600px] pb-2">
                   {orders.filter(order => 
                     order.order_number.toLowerCase().includes(searchQuery.toLowerCase()) || 
                     (order.table_id && String(order.table_id).includes(searchQuery)) ||
@@ -672,8 +672,13 @@ export default function CashierDashboard() {
                   ).map(order => (
                     <div 
                       key={order.id} 
-                      onClick={() => setSelectedOrder(order)}
-                      className={`p-4 border rounded-lg cursor-pointer hover:bg-orange-50 transition-colors ${selectedOrder?.id === order.id ? 'border-orange-500 bg-orange-50' : 'border-gray-200'}`}
+                      onClick={() => {
+                        setSelectedOrder(order);
+                        if (window.innerWidth < 768) {
+                          setTimeout(() => document.getElementById('cashier-order-detail')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
+                        }
+                      }}
+                      className={`p-3 sm:p-4 border rounded-lg cursor-pointer hover:bg-orange-50 transition-colors ${selectedOrder?.id === order.id ? 'border-orange-500 bg-orange-50' : 'border-gray-200'}`}
                     >
                       <div className="flex justify-between font-bold">
                         <div className="flex flex-col max-w-[70%]">
@@ -739,13 +744,13 @@ export default function CashierDashboard() {
               </div>
 
               {/* Panel de Detalle y Pago */}
-              <div className="bg-white rounded-xl shadow p-6">
-                <div className="flex justify-between items-center mb-4">
-                  <h2 className="text-xl font-bold">Gestión de Orden</h2>
+              <div id="cashier-order-detail" className="bg-white rounded-xl shadow p-3 sm:p-6 scroll-mt-2">
+                <div className="flex flex-wrap justify-between items-center gap-2 mb-3 sm:mb-4">
+                  <h2 className="text-base sm:text-xl font-bold">Gestión de Orden</h2>
                   {selectedOrder?.status === 'ready' && (
                     <button 
                       onClick={() => handleUpdateOrderStatus(selectedOrder.id, 'delivered')}
-                      className="px-4 py-2 bg-green-600 text-white font-bold rounded-lg shadow hover:bg-green-700 transition-colors flex items-center gap-2"
+                      className="px-3 sm:px-4 py-1.5 sm:py-2 text-xs sm:text-base bg-green-600 text-white font-bold rounded-lg shadow hover:bg-green-700 transition-colors flex items-center gap-2"
                     >
                       <Icon icon={Icons.check} size="sm" />
                       Marcar como Entregado
@@ -1030,10 +1035,10 @@ export default function CashierDashboard() {
                       </div>
                     </div>
 
-                    <div className="flex gap-4">
+                    <div className="grid grid-cols-3 gap-2 sm:flex sm:gap-4">
                       <button 
                         onClick={handlePayment}
-                        className={`flex-1 ${Number(amount) > 0 && Number(amount) < ((Number(selectedOrder.total) + tipAmount) - (selectedOrder.payments?.reduce((acc, p) => acc + Number(p.amount), 0) || 0)) && method !== 'mixed' ? 'bg-red-500 hover:bg-red-600' : 'bg-green-600 hover:bg-green-700'} text-white font-bold py-4 rounded-lg text-lg flex justify-center gap-2 items-center transition-colors`}
+                        className={`col-span-3 sm:flex-1 ${Number(amount) > 0 && Number(amount) < ((Number(selectedOrder.total) + tipAmount) - (selectedOrder.payments?.reduce((acc, p) => acc + Number(p.amount), 0) || 0)) && method !== 'mixed' ? 'bg-red-500 hover:bg-red-600' : 'bg-green-600 hover:bg-green-700'} text-white font-bold py-3 sm:py-4 rounded-lg text-base sm:text-lg flex justify-center gap-2 items-center transition-colors`}
                       >
                         <Icon icon={Icons.check} size="sm" />
                         {Number(amount) > 0 && Number(amount) < ((Number(selectedOrder.total) + tipAmount) - (selectedOrder.payments?.reduce((acc, p) => acc + Number(p.amount), 0) || 0)) && method !== 'mixed'
@@ -1046,7 +1051,7 @@ export default function CashierDashboard() {
                           setPrintingStations(false);
                           setTimeout(() => window.print(), 50);
                         }}
-                        className="bg-blue-100 hover:bg-blue-200 text-blue-800 font-bold py-4 px-6 rounded-lg text-lg flex justify-center gap-2 items-center transition-colors"
+                        className="bg-blue-100 hover:bg-blue-200 text-blue-800 font-bold py-2.5 sm:py-4 px-2 sm:px-6 rounded-lg text-base sm:text-lg flex justify-center gap-2 items-center transition-colors"
                         title="Imprimir Boleta"
                       >
                         <Icon icon={Icons.print} size="sm" />
@@ -1055,7 +1060,7 @@ export default function CashierDashboard() {
 
                       <button 
                         onClick={handlePrintStationTickets}
-                        className="bg-purple-100 hover:bg-purple-200 text-purple-800 font-bold py-4 px-6 rounded-lg text-lg flex justify-center gap-2 items-center transition-colors"
+                        className="bg-purple-100 hover:bg-purple-200 text-purple-800 font-bold py-2.5 sm:py-4 px-2 sm:px-6 rounded-lg text-base sm:text-lg flex justify-center gap-2 items-center transition-colors"
                         title="Imprimir Comandas (Físico)"
                       >
                         <Icon icon={Icons.print} size="sm" />
@@ -1064,7 +1069,7 @@ export default function CashierDashboard() {
 
                       <button 
                         onClick={handleReprintToKitchen}
-                        className="bg-gray-200 hover:bg-gray-300 text-gray-800 font-bold py-4 px-6 rounded-lg text-lg flex justify-center gap-2 items-center"
+                        className="bg-gray-200 hover:bg-gray-300 text-gray-800 font-bold py-2.5 sm:py-4 px-2 sm:px-6 rounded-lg text-base sm:text-lg flex justify-center gap-2 items-center"
                         title="Re-enviar a Pantalla KDS"
                       >
                         <Icon icon={Icons.refresh} size="sm" />
@@ -1095,13 +1100,13 @@ export default function CashierDashboard() {
           )}
 
           {activeTab === 'history' && (
-            <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6 animate-in fade-in">
-              <div className="flex justify-between items-center mb-6">
-                <h2 className="text-2xl font-black text-gray-800">Historial de Pagos</h2>
+            <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-3 sm:p-6 animate-in fade-in">
+              <div className="flex justify-between items-center mb-3 sm:mb-6">
+                <h2 className="text-lg sm:text-2xl font-black text-gray-800">Historial de Pagos</h2>
               </div>
 
               {/* Filtros */}
-              <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6 bg-gray-50 p-4 rounded-xl border border-gray-200">
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-2 sm:gap-4 mb-3 sm:mb-6 bg-gray-50 p-2.5 sm:p-4 rounded-xl border border-gray-200">
                 <div>
                   <label className="block text-xs font-bold text-gray-500 mb-1">Desde</label>
                   <input 
@@ -1120,7 +1125,7 @@ export default function CashierDashboard() {
                     className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm text-gray-700 bg-white focus:outline-none focus:ring-2 focus:ring-orange-500"
                   />
                 </div>
-                <div className="md:col-span-2">
+                <div className="col-span-2">
                   <label className="block text-xs font-bold text-gray-500 mb-1">Buscador (Nombre, Correo, Teléfono, Ticket)</label>
                   <div className="flex gap-2">
                     <input 
@@ -1148,7 +1153,7 @@ export default function CashierDashboard() {
                   <p className="text-gray-500">Cargando historial...</p>
                 </div>
               ) : historyOrders.length > 0 ? (
-                <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+                <div className="grid gap-2.5 sm:gap-4 md:grid-cols-2 lg:grid-cols-3">
                   {historyOrders.map((order: any) => (
                     <div key={order.id} className="bg-gray-50 rounded-xl p-4 border border-gray-200">
                       <div className="flex justify-between items-start mb-3">
@@ -1203,7 +1208,7 @@ export default function CashierDashboard() {
           )}
 
           {activeTab === 'pos' && (
-            <div className="mt-6">
+            <div className="mt-1 sm:mt-6">
               <CashierPOS />
             </div>
           )}

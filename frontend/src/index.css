@@ -146,3 +146,33 @@
     -webkit-overflow-scrolling: touch;
   }
 }
+
+/* Diseño móvil compacto para paneles de personal (mesero, caja, cocina, barra).
+   Todo fluye con el scroll normal de la página; solo los modales mantienen scroll propio. */
+@media (max-width: 767px) {
+  html.staff-ui {
+    font-size: 14px;
+  }
+
+  .staff-page .p-12 { padding: 1.5rem; }
+  .staff-page .p-6 { padding: 0.875rem; }
+  .staff-page .p-5 { padding: 0.75rem; }
+  .staff-page .px-6 { padding-left: 0.75rem; padding-right: 0.75rem; }
+  .staff-page .py-6 { padding-top: 0.75rem; padding-bottom: 0.75rem; }
+  .staff-page .gap-8,
+  .staff-page .gap-6 { gap: 0.75rem; }
+  .staff-page .mb-8,
+  .staff-page .mb-6 { margin-bottom: 0.875rem; }
+  .staff-page .space-y-6 > :not([hidden]) ~ :not([hidden]) { margin-top: 0.875rem; }
+
+  .staff-page .text-4xl { font-size: 1.75rem; line-height: 2rem; }
+  .staff-page .text-3xl { font-size: 1.375rem; line-height: 1.75rem; }
+  .staff-page .text-2xl { font-size: 1.2rem; line-height: 1.6rem; }
+  .staff-page .text-xl { font-size: 1.05rem; line-height: 1.45rem; }
+  .staff-page .rounded-2xl { border-radius: 0.875rem; }
+
+  .staff-page .overflow-y-auto[class*="max-h-"]:not(.fixed *) {
+    max-height: none;
+    overflow-y: visible;
+  }
+}

@@ -8,6 +8,7 @@ import { useKdsStore } from '../stores/kdsStore';
 const KDS: React.FC = () => {
   const { items, loading, error, fetchItems, updateItemStatus } = useKdsStore();
   const [searchQuery, setSearchQuery] = useState('');
+  const [mobileColumn, setMobileColumn] = useState<'pending' | 'preparing' | 'ready' | 'history'>('pending');
   const { playNotificationSound, toggleMute, isMuted } = useAudioNotification();
   const [printingData, setPrintingData] = useState<{order: any, items: any[]}|null>(null);
   const prevPendingCountRef = useRef(0);
@@ -87,13 +88,21 @@ const KDS: React.FC = () => {
 
   if (loading) return <MainLayout><div className="text-center py-10 font-bold">Cargando KDS...</div></MainLayout>;
 
+  const mobileColumns: { key: 'pending' | 'preparing' | 'ready' | 'history'; label: string; count: number; active: string }[] = [
+    { key: 'pending', label: 'Entrando', count: getGroupedOrders(['pending']).length, active: 'bg-yellow-400 text-yellow-950' },
+    { key: 'preparing', label: 'Preparando', count: getGroupedOrders(['accepted', 'preparing']).length, active: 'bg-blue-600 text-white' },
+    { key: 'ready', label: 'Listos', count: getGroupedOrders(['ready']).length, active: 'bg-green-600 text-white' },
+    { key: 'history', label: 'Historial', count: getGroupedOrders(['delivered', 'rejected']).length, active: 'bg-gray-700 text-white' },
+  ];
+  const columnVisibility = (key: string) => (mobileColumn === key ? 'flex' : 'hidden') + ' lg:flex';
+
   return (
     <MainLayout>
-      <div className="flex-1 p-2 md:p-6 lg:h-[calc(100vh-220px)] lg:min-h-[600px] flex flex-col">
-        <div className="flex flex-col lg:flex-row lg:justify-between lg:items-center gap-3 mb-6">
+      <div className="flex-1 p-0 sm:p-2 md:p-6 lg:h-[calc(100vh-220px)] lg:min-h-[600px] flex flex-col">
+        <div className="flex flex-col lg:flex-row lg:justify-between lg:items-center gap-2 sm:gap-3 mb-3 sm:mb-6">
           <div>
-            <h1 className="text-2xl sm:text-3xl font-black text-gray-800">Panel de Cocina (KDS)</h1>
-            <p className="text-sm sm:text-base text-gray-500 mt-1">Gestión de pedidos en tiempo real</p>
+            <h1 className="text-lg sm:text-3xl font-black text-gray-800">Panel de Cocina (KDS)</h1>
+            <p className="hidden sm:block text-base text-gray-500 mt-1">Gestión de pedidos en tiempo real</p>
           </div>
           <div className="flex flex-wrap items-center gap-2 sm:gap-3 w-full lg:w-auto">
             <div className="relative w-full sm:w-64">
@@ -127,19 +136,34 @@ const KDS: React.FC = () => {
           </div>
         </div>
 
-        {error && <div className="bg-red-100 text-red-700 p-4 rounded-lg mb-6">{error}</div>}
+        {error && <div className="bg-red-100 text-red-700 p-3 sm:p-4 rounded-lg mb-3 sm:mb-6">{error}</div>}
 
-        <div className="grid grid-cols-1 lg:grid-cols-4 gap-4 lg:flex-1 lg:min-h-0">
+        {/* Selector de columna en móvil/tablet: una columna a la vez, con scroll normal de página */}
+        <div className="lg:hidden grid grid-cols-4 gap-1 bg-white rounded-xl p-1 border border-gray-200 shadow-sm mb-3">
+          {mobileColumns.map(col => (
+            <button
+              key={col.key}
+              type="button"
+              onClick={() => setMobileColumn(col.key)}
+              className={`py-1.5 rounded-lg text-[11px] font-bold flex flex-col items-center leading-tight ${mobileColumn === col.key ? col.active + ' shadow-sm' : 'text-gray-600'}`}
+            >
+              <span>{col.label}</span>
+              <span className="text-sm font-black">{col.count}</span>
+            </button>
+          ))}
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-4 gap-3 lg:gap-4 lg:flex-1 lg:min-h-0">
           
           {/* Columna: Entrando (Pendientes) */}
-          <div className="bg-gray-100 rounded-xl p-4 flex flex-col lg:h-full lg:min-h-0">
-            <h2 className="font-bold text-gray-700 border-b-2 border-yellow-400 pb-2 mb-4 flex justify-between items-center shrink-0">
+          <div className={`${columnVisibility('pending')} bg-gray-100 rounded-xl p-2 sm:p-4 flex-col lg:h-full lg:min-h-0`}>
+            <h2 className="font-bold text-gray-700 border-b-2 border-yellow-400 pb-2 mb-2.5 sm:mb-4 flex justify-between items-center shrink-0 text-sm sm:text-base">
               Entrando
               <span className="bg-yellow-200 text-yellow-800 text-xs px-2 py-1 rounded-full">{getGroupedOrders(['pending']).length}</span>
             </h2>
-            <div className="space-y-4 lg:flex-1 lg:overflow-y-auto pr-1">
+            <div className="space-y-2.5 sm:space-y-4 lg:flex-1 lg:overflow-y-auto lg:pr-1">
               {getGroupedOrders(['pending']).map(group => (
-                <div key={group.order.id} className="bg-white rounded-lg shadow-sm border-l-4 border-yellow-400 p-4">
+                <div key={group.order.id} className="bg-white rounded-lg shadow-sm border-l-4 border-yellow-400 p-2.5 sm:p-4">
                   <div className="flex justify-between items-start mb-2">
                     <span className="font-bold">Orden {group.order.order_number}</span>
                     <span className="text-xs text-gray-500 bg-gray-100 px-2 py-1 rounded">
@@ -198,14 +222,14 @@ const KDS: React.FC = () => {
           </div>
 
           {/* Columna: En Preparación */}
-          <div className="bg-gray-100 rounded-xl p-4 flex flex-col h-full min-h-0">
-            <h2 className="font-bold text-gray-700 border-b-2 border-blue-400 pb-2 mb-4 flex justify-between items-center shrink-0">
+          <div className={`${columnVisibility('preparing')} bg-gray-100 rounded-xl p-2 sm:p-4 flex-col lg:h-full lg:min-h-0`}>
+            <h2 className="font-bold text-gray-700 border-b-2 border-blue-400 pb-2 mb-2.5 sm:mb-4 flex justify-between items-center shrink-0 text-sm sm:text-base">
               En Preparación
               <span className="bg-blue-200 text-blue-800 text-xs px-2 py-1 rounded-full">{getGroupedOrders(['accepted', 'preparing']).length}</span>
             </h2>
-            <div className="space-y-4 flex-1 overflow-y-auto pr-1">
+            <div className="space-y-2.5 sm:space-y-4 lg:flex-1 lg:overflow-y-auto lg:pr-1">
               {getGroupedOrders(['accepted', 'preparing']).map(group => (
-                <div key={group.order.id} className={`bg-white rounded-lg shadow-sm border-l-4 p-4 ${group.status === 'preparing' ? 'border-purple-500' : 'border-blue-400'}`}>
+                <div key={group.order.id} className={`bg-white rounded-lg shadow-sm border-l-4 p-2.5 sm:p-4 ${group.status === 'preparing' ? 'border-purple-500' : 'border-blue-400'}`}>
                   <div className="flex justify-between items-start mb-2">
                     <span className="font-bold">Orden {group.order.order_number}</span>
                     <span className="text-xs text-gray-500 bg-gray-100 px-2 py-1 rounded">
@@ -273,14 +297,14 @@ const KDS: React.FC = () => {
           </div>
 
           {/* Columna: Listos */}
-          <div className="bg-gray-100 rounded-xl p-4 flex flex-col h-full min-h-0">
-            <h2 className="font-bold text-gray-700 border-b-2 border-green-400 pb-2 mb-4 flex justify-between items-center shrink-0">
+          <div className={`${columnVisibility('ready')} bg-gray-100 rounded-xl p-2 sm:p-4 flex-col lg:h-full lg:min-h-0`}>
+            <h2 className="font-bold text-gray-700 border-b-2 border-green-400 pb-2 mb-2.5 sm:mb-4 flex justify-between items-center shrink-0 text-sm sm:text-base">
               Listos (Esperando Mesero)
               <span className="bg-green-200 text-green-800 text-xs px-2 py-1 rounded-full">{getGroupedOrders(['ready']).length}</span>
             </h2>
-            <div className="space-y-4 flex-1 overflow-y-auto pr-1">
+            <div className="space-y-2.5 sm:space-y-4 lg:flex-1 lg:overflow-y-auto lg:pr-1">
               {getGroupedOrders(['ready']).map(group => (
-                <div key={group.order.id} className="bg-white rounded-lg shadow-sm border-l-4 border-green-500 p-4">
+                <div key={group.order.id} className="bg-white rounded-lg shadow-sm border-l-4 border-green-500 p-2.5 sm:p-4">
                   <div className="flex justify-between items-start mb-2">
                     <span className="font-bold">Orden {group.order.order_number}</span>
                     <span className="text-xs text-gray-500 bg-gray-100 px-2 py-1 rounded">
@@ -328,14 +352,14 @@ const KDS: React.FC = () => {
           </div>
 
           {/* Columna: Historial (Hoy) */}
-          <div className="bg-gray-100 rounded-xl p-4 flex flex-col h-full min-h-0">
-            <h2 className="font-bold text-gray-700 border-b-2 border-gray-400 pb-2 mb-4 flex justify-between items-center shrink-0">
+          <div className={`${columnVisibility('history')} bg-gray-100 rounded-xl p-2 sm:p-4 flex-col lg:h-full lg:min-h-0`}>
+            <h2 className="font-bold text-gray-700 border-b-2 border-gray-400 pb-2 mb-2.5 sm:mb-4 flex justify-between items-center shrink-0 text-sm sm:text-base">
               Historial (Hoy)
               <span className="bg-gray-200 text-gray-800 text-xs px-2 py-1 rounded-full">{getGroupedOrders(['delivered', 'rejected']).length}</span>
             </h2>
-            <div className="space-y-4 opacity-75 flex-1 overflow-y-auto pr-1">
+            <div className="space-y-2.5 sm:space-y-4 opacity-75 lg:flex-1 lg:overflow-y-auto lg:pr-1">
               {getGroupedOrders(['delivered', 'rejected'], true).map(group => (
-                <div key={group.order.id} className={`bg-white rounded-lg shadow-sm border-l-4 p-4 ${group.status === 'rejected' ? 'border-red-500' : 'border-gray-500'}`}>
+                <div key={group.order.id} className={`bg-white rounded-lg shadow-sm border-l-4 p-2.5 sm:p-4 ${group.status === 'rejected' ? 'border-red-500' : 'border-gray-500'}`}>
                   <div className="flex justify-between items-start mb-2">
                     <span className="font-bold">Orden {group.order.order_number}</span>
                     <span className="text-xs text-white bg-gray-500 px-2 py-1 rounded">
