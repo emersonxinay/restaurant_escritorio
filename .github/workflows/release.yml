@@ -16,7 +16,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - platform: macos-latest
+          - platform: macos-15-intel
             args: '--target universal-apple-darwin'
           - platform: windows-latest
             args: ''
@@ -43,7 +43,7 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
         with:
           # On macOS, compile for both Apple Silicon (aarch64) and Intel (x86_64) to create a universal binary
-          targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+          targets: ${{ startsWith(matrix.platform, 'macos') && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
 
       - name: Rust cache
         uses: swatinem/rust-cache@v2
@@ -76,7 +76,7 @@ jobs:
         run: npm run build:bundle
 
       - name: Prepare Node Sidecar Binaries (macOS)
-        if: matrix.platform == 'macos-latest'
+        if: startsWith(matrix.platform, 'macos')
         run: |
           mkdir -p frontend/src-tauri/binaries
           curl -LO https://nodejs.org/dist/v20.11.1/node-v20.11.1-darwin-x64.tar.gz
