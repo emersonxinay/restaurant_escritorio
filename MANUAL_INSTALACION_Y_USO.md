@@ -14,6 +14,14 @@ Descarga el instalador correspondiente desde la pestaña **Releases** del reposi
 
 > **Nota:** No requiere instalar Node.js ni bases de datos adicionales. Al abrir por primera vez, el sistema crea su base de datos local SQLite de forma persistente.
 
+### Actualizaciones automáticas
+
+En las versiones posteriores a la **1.2.0**, la app revisa si hay una versión nueva al abrirse y cada 10 minutos. Cuando la hay, aparece una barra verde arriba con **"Actualizar ahora"** (o **"Más tarde"**). Al aceptar, se descarga, se instala y la app se reinicia sola.
+
+* **Tus datos no se tocan:** la base de datos, las fotos y la configuración se guardan en la carpeta de datos del usuario, fuera de la app, y se conservan al actualizar.
+* Si la versión nueva necesita cambios en la base de datos, antes se guarda automáticamente una copia en la carpeta `backups` (junto a `database.sqlite`, se conservan las últimas 10). Solo se **agregan** tablas o columnas nuevas; nunca se borra información.
+* Las versiones 1.2.0 o anteriores no tienen esta función: instala una vez manualmente la última versión y desde ahí se actualizará sola.
+
 ---
 
 ## 2. Conectar Celulares y Tablets (iPhone / Android) sin Internet

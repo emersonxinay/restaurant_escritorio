@@ -4,6 +4,7 @@ import helmet from 'helmet';
 import dotenv from 'dotenv';
 import swaggerUi from 'swagger-ui-express';
 import sequelize from './config/database';
+import { upgradeSchemaSafely } from './utils/schemaUpgrade';
 import { specs } from './config/swagger';
 import { setupAssociations } from './models/index';
 import Reservation from './models/Reservation';
@@ -150,7 +151,7 @@ sequelize
     console.log('✓ Database connection successful');
     // Setup associations before syncing
     setupAssociations();
-    return sequelize.sync();
+    return upgradeSchemaSafely(sequelize);
   })
   .then(() => {
     console.log('✓ Database models synchronized');

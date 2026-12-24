@@ -20,6 +20,8 @@ import CashierDashboard from './pages/CashierDashboard';
 import WaiterDashboard from './pages/WaiterDashboard';
 import KDS from './pages/KDS';
 import AdminReports from './pages/AdminReports';
+import UpdateBanner from './components/UpdateBanner';
+import { setBackendChild } from './lib/backendProcess';
 import MobileConnectQR from './components/MobileConnectQR';
 
 // Protected Route Component
@@ -108,6 +110,7 @@ function App() {
           env: { DB_STORAGE: dbPath, PORT: '14234', PUBLIC_DIR: publicDir, UPLOAD_DIR: uploadsDir }
         });
         const child = await command.spawn();
+        setBackendChild(child);
         console.log('Backend sidecar spawned with PID:', child.pid);
         
         command.stdout.on('data', line => console.log(`Backend: ${line}`));
@@ -158,6 +161,7 @@ function App() {
 
   return (
     <Router>
+      {isTauri && <UpdateBanner />}
       <Routes>
         {/* Public Routes */}
         <Route path="/" element={<Home />} />

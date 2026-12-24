@@ -50,6 +50,19 @@ jobs:
         with:
           workspaces: frontend/src-tauri
 
+      - name: Set automatic version (MAJOR.MINOR.<build number>)
+        shell: bash
+        run: |
+          node -e '
+            const fs = require("fs");
+            const p = "frontend/src-tauri/tauri.conf.json";
+            const c = JSON.parse(fs.readFileSync(p, "utf8"));
+            const [major, minor] = c.version.split(".");
+            c.version = `${major}.${minor}.${process.env.GITHUB_RUN_NUMBER}`;
+            fs.writeFileSync(p, JSON.stringify(c, null, 2) + "\n");
+            console.log("Version:", c.version);
+          '
+
       - name: Install Frontend Dependencies
         working-directory: frontend
         run: npm install
@@ -97,11 +110,14 @@ jobs:
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           projectPath: frontend
           tagName: app-v__VERSION__
           releaseName: "Hazuki POS v__VERSION__"
-          releaseBody: "Descarga e instala la última versión de Hazuki POS."
+          releaseBody: "Descarga e instala la última versión de Hazuki POS. Si ya tienes instalada una versión posterior a la 1.2.0, la app se actualiza sola manteniendo tus datos."
+          updaterJsonPreferNsis: true
           releaseDraft: false
           prerelease: false
           args: ${{ matrix.args }}
